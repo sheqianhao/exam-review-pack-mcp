@@ -3,12 +3,12 @@
 
 用法：
     python build_pack.py --pack <整理包目录>            # 生成索引 + 注入 TOC + 质量门
-    python build_pack.py --pack <dir> --check-only       # 只跑质量门，不写 HTML
+    python build_pack.py --pack <dir> --check-only       # 只跑质量门，不写任何文件
     python build_pack.py --pack <dir> --time 6           # 覆盖小时数后重算
     python build_pack.py --pack <dir> --exam-date 2026-12-20
 
 输入：<整理包目录>/pack.json + 5 个 md
-输出：00_总索引.html、00_索引.md、_QA报告.md；md 内注入 TOC
+输出：00_总索引.pdf（默认 --render pdf；HTML 只是中间产物，转完即删）、00_索引.md、_QA报告.md；md 内注入 TOC
 退出码：0 = 全部通过；1 = 有失败项
 """
 from __future__ import annotations
@@ -842,9 +842,12 @@ def main() -> int:
         html_text = render(pack_dir, root, pack, parts, sched, budget, page_links, media=args.media)
         html_path = pack_dir / "00_总索引.html"
         write(html_path, html_text)
+        # 00_索引.md 里要指向真正交付的那个索引：PDF 成功才是 pdf，否则退回 html
+        index_main = "00_总索引.html"
         if args.render in ("pdf", "both"):
             pdf_path = pack_dir / "00_总索引.pdf"
             if html_to_pdf(html_path, pdf_path):
+                index_main = "00_总索引.pdf"
                 size_mb = pdf_path.stat().st_size / 1024 / 1024
                 pages = ""
                 try:
@@ -878,7 +881,7 @@ def main() -> int:
 > 范围：{meta.get('scope','')} ｜ 预估复习 {budget["T"]} h ｜ 附加要求：{extras}
 > 入口 {meta.get('entry','—')} ｜ 生成 {datetime.now():%Y-%m-%d %H:%M}
 {f"> {receipt}" if receipt else ""}
-> **先开 `00_总索引.html`**（可点、能跳 PDF 页）；本文件给编辑器里用。
+> **先开 `{index_main}`**（可点、能跳课件页）；本文件给编辑器里用。
 
 ## 五件套
 
@@ -904,7 +907,7 @@ def main() -> int:
 
 ## 下一步
 
-1. 打开 `00_总索引.html`，先看 02 的放弃清单（别把它们读了）。
+1. 打开 `{index_main}`，先看 02 的放弃清单（别把它们读了）。
 2. 按 04 的 ①→⑥ 走，每段结束在打卡框打勾。
 3. 自测题错了才回 01 对应卡，不要重读全文。
 
