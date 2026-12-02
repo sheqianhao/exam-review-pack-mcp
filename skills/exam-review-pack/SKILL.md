@@ -162,6 +162,22 @@ A 点数上限 = 0.6R / 350         （T=3→8 点，T=4→11 点，T=6→17 点
 
 ---
 
+## 6.5 没有工作区、只有零散文件（v0.4）
+
+不需要 `专业课\` 这种目录结构，零散文件也能跑：
+
+1. `scaffold_pack(course, chapter, scope, time_hours, files=[绝对路径...])`
+   → `sources[].path` 直接写绝对路径，`kind` 按扩展名推断。
+2. 写 01–05 与 pack.json（照常，点表与页码口径不变）。
+3. `build_pack(pack_dir, root, copy_sources=True)`：
+   - 找到源文件（绝对路径 / 工作区根 / 整理包 / `_资料` / `_课件` / 按文件名递归）
+   - PPTX 自动转 1 张 1 页 PDF；落在包内 `_课件/` 就直接复用，否则快照到 `_资料/`
+   - `pack.json` 改写成包内相对路径 → **整个 `整理包\` 可以单独拷走、换机器照跑**
+4. 技能装到用户级（不依赖工作区）：`python install.py --skill --write`
+   → `~/.dsh/skills/exam-review-pack` + `~/.qwen/skills/exam-review-pack`
+
+搜路径顺序（`resolve_path`）：绝对路径 → 工作区根 → 整理包 → `_资料/` → `_课件/` → 按文件名递归。
+
 ## 7. 收尾（不许写长总结）
 
 只回四样，15 行内：

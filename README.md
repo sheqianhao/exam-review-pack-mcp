@@ -64,6 +64,21 @@ python install.py --write    # 写入（备份 .bak-时间戳）
 `exam-review-pack://SKILL.md` + `references/`（评分卡、产出契约、预算、索引规范、附加要求）。
 `initialize.instructions` 下发约 600 字操作协议；不支持 instructions 的客户端用 `prompts/get review_pack`。
 
+## 零散文件 / 换机器（v0.4）
+
+没有工作区目录也能用：
+
+```bash
+python install.py --skill --write        # 技能装到用户级（~/.dsh/skills、~/.qwen/skills）
+```
+
+```
+scaffold_pack(..., files=["D:/随便/第4章.pptx", "D:/随便/作业4.md"])
+build_pack(pack_dir, copy_sources=True)  # 课件快照进包内，整理包可整体拷走
+```
+
+搜源文件顺序：绝对路径 → 工作区根 → 整理包 → `_资料/` → `_课件/` → 按文件名递归。
+
 ## 典型对话
 
 ```

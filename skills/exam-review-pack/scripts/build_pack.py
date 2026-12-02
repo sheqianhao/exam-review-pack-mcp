@@ -345,6 +345,26 @@ def href_for(target: Path, base: Path) -> str:
         return target.as_uri()
 
 
+def resolve_path(root: Path, pack_dir: Path, p: str) -> Path:
+    """源文件定位：绝对路径优先；否则依次在 工作区根 / 整理包 / _资料 / _课件 找；
+    再找不到就按文件名在整理包内递归找一次。用于"没有工作区、只有零散文件"的场景。"""
+    raw = str(p or "").strip()
+    if not raw:
+        return pack_dir
+    cand = Path(raw).expanduser()
+    if cand.is_absolute():
+        return cand
+    for base in (root, pack_dir, pack_dir / "_资料", pack_dir / "_课件"):
+        q = base / raw
+        if q.exists():
+            return q
+    name = cand.name
+    if name:
+        for q in pack_dir.rglob(name):
+            return q
+    return root / raw
+
+
 def build_links(root: Path, pack_dir: Path, meta: dict):
     srcs = {s.get("label", ""): s for s in meta.get("sources", [])}
     default = meta.get("sources", [{}])[0] if meta.get("sources") else {}
@@ -358,7 +378,7 @@ def build_links(root: Path, pack_dir: Path, meta: dict):
         pages = p.get("pages") or []
         if not path:
             return []
-        target = (root / path).resolve()
+        target = resolve_path(root, pack_dir, path)
         if not target.exists():
             return [(f"缺文件：{path}", "#")]
         pdf = ensure_pdf(pack_dir, target, cache)
@@ -445,7 +465,7 @@ def render_page_images(pack_dir: Path, root: Path, meta: dict, pages: set[int],
         return imgs
     cache: dict = {}
     src = srcs[0]
-    target = (root / src["path"]).resolve()
+    target = resolve_path(pack_dir, pack_dir, src["path"])
     pdf = ensure_pdf(pack_dir, target, cache)
     if not pdf:
         return imgs
@@ -668,7 +688,7 @@ def render(pack_dir: Path, root: Path, pack: dict, parts: dict, sched: list[dict
 
 <section id="sec-src"><h2>原课件</h2>
 <table><thead><tr><th>标签</th><th>文件</th><th>页数</th><th>页码口径</th></tr></thead><tbody>
-{"".join(f'<tr><td>{html.escape(s.get("label",""))}</td><td><a href="{html.escape(href_for((root/s["path"]).resolve(), pack_dir.resolve()))}" target="_blank">{html.escape(s["path"])}</a></td><td>{s.get("pages","—")}</td><td>{html.escape(s.get("offset_note",""))}</td></tr>' for s in meta.get("sources", []) if s.get("path"))}
+{"".join(f'<tr><td>{html.escape(s.get("label",""))}</td><td><a href="{html.escape(href_for(resolve_path(root, pack_dir, s["path"]), pack_dir.resolve()))}" target="_blank">{html.escape(s["path"])}</a></td><td>{s.get("pages","—")}</td><td>{html.escape(s.get("offset_note",""))}</td></tr>' for s in meta.get("sources", []) if s.get("path"))}
 </tbody></table>
 </section>
 
@@ -769,6 +789,59 @@ def qa(pack: dict, parts: dict, sched: list[dict], budget: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- 主流程
+def copy_sources(pack_dir: Path, root: Path, meta: dict) -> list[str]:
+    """把课件快照到 整理包/_资料/，并把 sources[].path 改成包内相对路径。
+    PPTX 顺手转成 PDF（1 张 1 页），这样索引页码在包内就能跳。"""
+    import shutil as _sh
+    changed = []
+    dest = pack_dir / "_资料"
+    dest.mkdir(parents=True, exist_ok=True)
+    cache: dict = {}
+    for src in meta.get("sources") or []:
+        raw = src.get("path")
+        if not raw:
+            continue
+        real = resolve_path(root, pack_dir, raw)
+        if not real.exists():
+            continue
+        pdf = ensure_pdf(pack_dir, real, cache) if real.suffix.lower() in (".pptx", ".ppt") else None
+        if pdf and pdf.exists():
+            # 已经落在整理包里（_课件/）就直接复用，别复制第二份
+            try:
+                rel = pdf.resolve().relative_to(pack_dir.resolve())
+                src["path"] = str(rel).replace("\\", "/")
+                src["kind"] = "pdf"
+                src["base"] = "pack"
+                try:
+                    import fitz
+                    src["pages"] = fitz.open(str(pdf)).page_count
+                except Exception:
+                    pass
+                changed.append(src["path"])
+                continue
+            except ValueError:
+                pass
+            target = dest / (real.stem + ".pdf")
+            _sh.copy2(pdf, target)
+            src["path"] = f"_资料/{target.name}"
+            src["kind"] = "pdf"
+            try:
+                import fitz
+                src["pages"] = fitz.open(str(target)).page_count
+            except Exception:
+                pass
+        else:
+            target = dest / real.name
+            if target.resolve() != real.resolve():
+                _sh.copy2(real, target)
+            src["path"] = f"_资料/{target.name}"
+            if real.suffix.lower() == ".pdf":
+                src["kind"] = "pdf"
+        src["base"] = "pack"
+        changed.append(src["path"])
+    return changed
+
+
 def main() -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -780,6 +853,8 @@ def main() -> int:
     ap.add_argument("--time", type=float, default=None)
     ap.add_argument("--exam-date", default=None)
     ap.add_argument("--root", default=None, help="sources[].path 的相对基准目录（缺省自动向上找）")
+    ap.add_argument("--copy-sources", action="store_true",
+                    help="把课件快照进 整理包/_资料/，让整理包脱离工作区也能用")
     ap.add_argument("--media", default="core", choices=["core", "embed", "link"],
                     help="课件页处理：core=只嵌 A+计算题型（默认，体积小）；embed=所有被引用页；link=不嵌、链原文件")
     ap.add_argument("--render", default="pdf", choices=["pdf", "html", "both"],
@@ -814,6 +889,12 @@ def main() -> int:
     }
     parts = {k: read(pack_dir / v) for k, v in names.items()}
     missing_files = [f"{k}:{v}" for k, v in names.items() if not (pack_dir / v).exists()]
+
+    if args.copy_sources and not args.check_only:
+        moved = copy_sources(pack_dir, root, meta)
+        if moved:
+            write(pj, json.dumps(pack, ensure_ascii=False, indent=2))
+            log("课件快照：" + "、".join(moved))
 
     sched = schedule_minutes(pack.get("schedule") or [], budget["M"])
     if sched:

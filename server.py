@@ -86,20 +86,31 @@ def _run_build(pack_dir: str, root: str | None, check_only: bool, time: float | 
 
 
 def scaffold_pack(course: str, chapter: str, scope: str, time_hours: float,
-                  extras=None, pack_dir: str | None = None, force: bool = False) -> str:
+                  extras=None, pack_dir: str | None = None, force: bool = False,
+                  files=None) -> str:
     target = Path(pack_dir) if pack_dir else Path.cwd() / "整理包"
     target.mkdir(parents=True, exist_ok=True)
     pj = target / "pack.json"
     if pj.exists() and not force:
         return f"{pj} 已存在；如需覆盖请传 force=true。"
+    srcs = [{"label": "课件", "path": "", "kind": "pdf", "pages": 0,
+             "page_mode": "pN", "offset_note": "pN = PDF 第N页"}]
+    if files:
+        kind_map = {".pdf": "pdf", ".pptx": "pptx", ".ppt": "pptx", ".docx": "md",
+                    ".md": "md", ".txt": "md"}
+        srcs = []
+        for i, f in enumerate(files):
+            ext = Path(f).suffix.lower()
+            srcs.append({"label": Path(f).stem if i else "课件", "path": str(f),
+                         "kind": kind_map.get(ext, "md"), "pages": 0,
+                         "page_mode": "pN", "offset_note": "绝对路径；构建时自动转 PDF/快照"})
     data = {
         "meta": {
             "course": course, "course_short": course[:2], "chapter": chapter,
             "scope": scope, "scope_note": "", "time_hours": float(time_hours),
             "exam_date": "", "extras": list(extras or []), "entry": "B",
             "reused_from": "", "receipt": "",
-            "sources": [{"label": "课件", "path": "", "kind": "pdf", "pages": 0,
-                         "page_mode": "pN", "offset_note": "pN = PDF 第N页"}],
+            "sources": srcs,
             "unreadable_pages": [], "courseware_errors": [],
         },
         "points": [],
@@ -116,7 +127,7 @@ def scaffold_pack(course: str, chapter: str, scope: str, time_hours: float,
                   "schedule": "04_时间表.md", "selftest": "05_自测题.md"},
     }
     pj.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return (f"已写入 {pj}\n下一步：填 sources[].path（相对资料根目录）与 points[]，"
+    return (f"已写入 {pj}\n下一步：填 sources[].path与 points[]，"
             f"再写 5 个 md，最后调用 build_pack。")
 
 
@@ -235,6 +246,8 @@ TOOLS = [
             "scope": {"type": "string", "description": "如 p1–p49（全册）"},
             "time_hours": {"type": "number"}, "extras": {"type": "array", "items": {"type": "string"}},
             "pack_dir": {"type": "string", "description": "整理包目录，缺省 ./整理包"},
+            "files": {"type": "array", "items": {"type": "string"},
+                      "description": "零散资料的文件/目录列表（可为绝对路径）；不给则留空的课件占位"},
             "force": {"type": "boolean"}}, "required": ["course", "chapter", "scope", "time_hours"]},
     },
     {
@@ -381,7 +394,8 @@ def handle(msg: dict):
             if name == "scaffold_pack":
                 return ok(mid, {"content": [{"type": "text", "text": scaffold_pack(
                     a["course"], a["chapter"], a["scope"], a["time_hours"],
-                    a.get("extras"), a.get("pack_dir"), bool(a.get("force")))}]})
+                    a.get("extras"), a.get("pack_dir"), bool(a.get("force")),
+                    a.get("files"))}]})
             if name == "ingest":
                 return ok(mid, {"content": [{"type": "text", "text": ingest(a.get("paths") or [])}]})
             if name == "extract_source":

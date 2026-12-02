@@ -211,6 +211,28 @@ def apply(c: dict, uninstall: bool, write: bool) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------- 主流程
+def install_skill(home: Path, write: bool) -> list[tuple[str, str]]:
+    """把 skills/exam-review-pack 复制到用户级 skills 根，返回 [(路径, 状态)]。"""
+    import shutil as _sh
+    src = BUNDLE / "skills" / "exam-review-pack"
+    if not src.is_dir():
+        return [("skills/exam-review-pack", "源目录不存在")]
+    targets = [home / ".dsh" / "skills" / "exam-review-pack"]
+    if (home / ".qwen").is_dir():
+        targets.append(home / ".qwen" / "skills" / "exam-review-pack")
+    out = []
+    for t in targets:
+        if write:
+            if t.exists():
+                _sh.rmtree(t)
+            t.parent.mkdir(parents=True, exist_ok=True)
+            _sh.copytree(src, t)
+            out.append((str(t), "已安装"))
+        else:
+            out.append((str(t), "将安装" if not t.exists() else "将覆盖"))
+    return out
+
+
 def main() -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -225,6 +247,8 @@ def main() -> int:
     ap.add_argument("--key", default="mcpServers", help="JSON 里的顶层键，默认 mcpServers")
     ap.add_argument("--print", action="store_true", help="只打印条目，便于手工粘贴")
     ap.add_argument("--home", default=None, help="覆盖用户主目录（测试/隔离）")
+    ap.add_argument("--skill", action="store_true",
+                    help="另外把 skill 装到用户级目录（~/.dsh/skills、~/.qwen/skills），不依赖任何工作区")
     args = ap.parse_args()
 
     if not SERVER.exists():
@@ -252,6 +276,14 @@ def main() -> int:
         return 0 if ok or "已存在" in note else 1
 
     print(f"主目录：{home}\n")
+
+    if args.skill:
+        rows = install_skill(home, args.write)
+        for path, note in rows:
+            print(f"[skill] {note}  {path}")
+        if not any(p.endswith(".qwen\\skills\\exam-review-pack") for p, _ in rows):
+            print("[skill] 没检测到 ~/.qwen，跳过 Qwen Code 用户级技能目录")
+
     rows, changed = [], 0
     for c in candidates(home, isolated=bool(args.home)):
         if not c["exists"] and not (args.all and c["parent_exists"]):
