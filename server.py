@@ -36,6 +36,7 @@ exam-review-pack 方法执行；先读资源 exam-review-pack://SKILL.md 获取�
 5. 五件套文件：01_A级详解、02_BC级索引、03_计算专项、04_时间表、05_自测题，
    外加 pack.json；写完调用工具 build_pack 生成可点击索引并跑 17 项质量门。
 6. 自测题每题标来源（作业题号/课件页/自拟）；答案键不可信，冲突按课件。
+7. 索引产物是 PDF（00_总索引.pdf），不是 HTML；体积用 build_pack 的 media 参数切（core 默认）。
 
 工具：budget（算预算）、scaffold_pack（建 pack.json 骨架）、build_pack（生成索引+质检）、
 check_pack（只质检）。资源：SKILL.md、references/*、README.md。"""
@@ -238,7 +239,9 @@ TOOLS = [
     },
     {
         "name": "build_pack",
-        "description": "生成 00_总索引.html、注入 TOC，并跑 17 项质量门。返回退出码与逐项结果；exit!=0 时必须按 _QA报告.md 修完再重跑。",
+        "description": "生成 00_总索引.pdf（默认，Edge/Chrome 无头打印）、注入 TOC，并跑 17 项质量门。"
+                       "体积用 media 控制：link≈1.6MB（不嵌图）/ core≈2.0MB（默认，只嵌 A 级+计算题的课件页）/ embed≈3.3MB（全嵌）。"
+                       "交付时报告 00_总索引.pdf 及其体积，不要报 HTML。",
         "inputSchema": {"type": "object", "properties": {
             "pack_dir": {"type": "string", "description": "含 pack.json 的整理包目录"},
             "root": {"type": "string", "description": "sources[].path 的相对基准目录；缺省自动向上找"},

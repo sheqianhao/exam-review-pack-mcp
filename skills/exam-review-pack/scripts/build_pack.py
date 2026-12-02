@@ -845,9 +845,18 @@ def main() -> int:
         if args.render in ("pdf", "both"):
             pdf_path = pack_dir / "00_总索引.pdf"
             if html_to_pdf(html_path, pdf_path):
-                log(f"PDF：{pdf_path.name}（{pdf_path.stat().st_size/1024/1024:.1f} MB）")
+                size_mb = pdf_path.stat().st_size / 1024 / 1024
+                pages = ""
+                try:
+                    import fitz
+                    pages = f"，{fitz.open(str(pdf_path)).page_count} 页"
+                except Exception:
+                    pass
+                PDF_SUMMARY = f"产出：00_总索引.pdf（{size_mb:.1f} MB{pages}，media={args.media}）"
+                log(PDF_SUMMARY)
             else:
-                log("[!] 未能调用 Edge/Chrome 打印 PDF；已保留 HTML，可用浏览器 Ctrl+P 另存为 PDF")
+                log("[!] PDF 生成失败：找不到可用的 Edge/Chrome，或打印进程被环境拦截。已保留 HTML。")
+                log("    修法：确认 msedge.exe 存在；或手工双击 HTML → Ctrl+P → 另存为 PDF")
             if args.render == "pdf":
                 try:
                     html_path.unlink()
@@ -918,6 +927,8 @@ def main() -> int:
     for c in checks:
         log(("  ok   " if c["ok"] else "  FAIL ") + c["name"] + "  —  " + c["detail"] + ("" if c["ok"] else f"  ⇒ {c['fix']}"))
     log("")
+    if not failed and "PDF_SUMMARY" in dir() or (not failed and "PDF_SUMMARY" in locals()):
+        log(locals().get("PDF_SUMMARY", ""))
     log("通过" if not failed else f"{len(failed)} 项未过，见 _QA报告.md")
     return 0 if not failed else 1
 
