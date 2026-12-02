@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """exam-review-pack · 一键安装器（MCP，跨客户端）
 
@@ -67,16 +67,21 @@ def entry() -> dict:
 
 
 def dsh_block() -> str:
+    """DSH 的 profile 补丁层：新增行必须包在 - insert: 列表里；
+    裸 `- id:` 只会"覆盖已有行"，对新 id 会被静默忽略（0.3.1 修）。"""
     return (
         "# exam-review-pack MCP（install.py 写入；删除本段即卸载）\n"
-        f"- id: mcp-{SERVER_ID}\n"
-        "  name: '@deepseek-ai/dsh-mcp-client'\n"
-        "  config:\n"
-        f"    serverName: {SERVER_ID}\n"
-        "    transport: stdio\n"
-        f"    command: '{PY}'\n"
-        "    args:\n"
-        f"      - '{SERVER}'\n"
+        "- insert:\n"
+        f"    - id: mcp-{SERVER_ID}\n"
+        "      name: '@deepseek-ai/dsh-mcp-client'\n"
+        "      config:\n"
+        "        transport: stdio\n"
+        f"        serverName: {SERVER_ID}\n"
+        f"        command: '{PY}'\n"
+        "        args:\n"
+        f"          - '{SERVER}'\n"
+        "        toolCallTimeoutMs: 120000\n"
+        "        failOnStartupError: false\n"
     )
 
 
@@ -131,15 +136,24 @@ def do_dsh(p: Path, uninstall: bool, write: bool) -> tuple[bool, str]:
     if uninstall:
         if not present:
             return False, "未配置"
-        out, skip = [], False
+        out, skip, in_insert = [], False, False
         for ln in text.splitlines():
-            if ln.strip().startswith("- id:") and f"mcp-{SERVER_ID}" in ln:
+            stripped = ln.strip()
+            if "exam-review-pack MCP（install.py 写入" in ln:
                 skip = True
                 continue
-            if skip and (ln.startswith("- ") or ln.startswith("-   ")):
-                skip = False
-            if skip or "exam-review-pack MCP（install.py 写入" in ln:
+            if skip and not in_insert and stripped == "- insert:":
+                in_insert = True
                 continue
+            if skip and not in_insert and stripped.startswith("- id:") and f"mcp-{SERVER_ID}" in stripped:
+                in_insert = False  # 旧版裸 id 写法
+                continue
+            if skip:
+                # 本块内的行：缩进行（嵌套 config）或空行；遇到顶格新条目即结束
+                if ln.startswith((" ", "\t")) or not stripped:
+                    continue
+                skip = False
+                in_insert = False
             out.append(ln)
         new = "\n".join(out).rstrip("\n")
         new = (new + "\n") if new.strip() else "[]\n"

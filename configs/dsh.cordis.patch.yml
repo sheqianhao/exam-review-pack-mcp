@@ -1,10 +1,13 @@
-﻿# 追加到 ~/.dsh/profiles/<profile>/cordis.patch.yml
-# 重启 DSH 后，模型工具列表里会出现 mcp__exam-review-pack__*
-- id: mcp-exam-review-pack
-  name: '@deepseek-ai/dsh-mcp-client'
-  config:
-    serverName: exam-review-pack
-    transport: stdio
-    command: python
-    args:
-      - <绝对路径>/exam-review-pack-mcp/server.py
+﻿# 追加到 ~/.dsh/profiles/<profile>/cordis.patch.yml 末尾。
+# ⚠ 新增行必须包在 insert 列表里：裸 `- id:` 只会覆盖已有行，新 id 会被静默忽略。
+- insert:
+    - id: mcp-exam-review-pack
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: exam-review-pack
+        command: <python 绝对路径>
+        args:
+          - <绝对路径>/exam-review-pack-mcp/server.py
+        toolCallTimeoutMs: 120000
+        failOnStartupError: false
