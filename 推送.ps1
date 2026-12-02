@@ -1,8 +1,8 @@
-# 把本地仓库推到 GitHub（首次会弹浏览器登录，登录一次即可）
+﻿# 把本地仓库推到 GitHub（首次会弹浏览器登录，登录一次即可）
 # 用法：右键“使用 PowerShell 运行”，或在终端里：
 #   powershell -ExecutionPolicy Bypass -File .\推送.ps1 -RepoUrl https://github.com/你的用户名/exam-review-pack-mcp.git
 param(
-    [string]$RepoUrl = ""
+    [string]$RepoUrl = "https://github.com/sheqianhao/exam-review-pack-mcp.git"
 )
 $ErrorActionPreference = 'Stop'
 $git = "C:\Program Files\Git\cmd\git.exe"
@@ -12,7 +12,7 @@ Set-Location $PSScriptRoot
 
 if (-not $RepoUrl) {
     Write-Host "先到 https://github.com/new 建一个空仓库（不要勾 README / .gitignore / license）" -ForegroundColor Cyan
-    Write-Host "仓库名建议：exam-review-pack-mcp"
+    Write-Host "仓库名必须是：exam-review-pack-mcp（已预填，直接回车）"
     $RepoUrl = Read-Host "把仓库地址粘进来（形如 https://github.com/you/exam-review-pack-mcp.git）"
 }
 if ($RepoUrl -notmatch '^https://github\.com/.+/.+\.git$') {
