@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.3.0 — 2026-12-02
+
+- **PDF 成为主产物**：`build_pack.py` 用本机 Edge/Chrome 无头打印生成 `00_总索引.pdf`，不再默认产出 HTML（`--render pdf|html|both`）。
+- **课件页三种模式**（`--media`）：`core` 只嵌 A 级+计算题型页（默认，2.4 MB / 51 页）、`embed` 全嵌（4.7 MB / 81 页）、`link` 链外部 PDF（1.8 MB / 31 页，整门课用）。
+- 未内嵌的页码退化为纯文字，不产生死链。
+- MCP `build_pack` 工具透传 `media` / `render`。
+
+## 0.2.1 — 2026-12-02
+
+- 修复"点页码没反应"：GUI/预览是 `http://` 页面，浏览器禁止跳 `file://`。改为把课件页渲染成 JPEG **base64 内嵌**，点页码就地显示。
+- `references/clickable-index.md` 新增硬规则：索引不许链本地相对路径。
+
+## 0.2.0 — 2026-12-02
+
+- 新增 **AB 级**：时间不足时把 A 降为 AB（保留一句话骨架 + 页码，**知识点不删**）；质量门按 `A+AB` 校验 20%–35%。
+- **三类索引分开**（AB / B / C 各一张表），每张三列：知识点 ｜ 关键点总结 ｜ 可点击索引。
+- 新增工具 `ingest` / `extract_source`：批量清点资料（类型、页数、有无文字层）与按页段取文本。
+- PPTX 自动导出为 1 页 1 张 PDF（PowerPoint COM / LibreOffice），页码可跳。
+
+## 0.1.0 — 2026-12-02
+
+首个可分发版本。
+
+- MCP server（stdio，stdlib only）：工具 `budget` / `scaffold_pack` / `build_pack` / `check_pack`，
+  资源 `SKILL.md` + 5 份 references，提示词 `review_pack`，`initialize.instructions` 下发操作协议。
+- `install.py`：自动探测并写入 9 种客户端（JSON / TOML / DSH YAML），幂等、备份 `.bak-时间戳`、
+  `--uninstall` 可逆、`--config` 可配任意客户端、`--print` 只输出条目。
+- `update.py`：git 仓库可 `--pull` 更新；zip 安装给出覆盖指引；更新后无需重装配置。
+- 内置 skill 本体：五件套契约、评分卡、预算公式（R = 1700×T）、可点击索引规范、附加要求决策表。
+- 质量门 17 项：A 占比、页码、字数、题量、来源标注、放弃清单、断链等。

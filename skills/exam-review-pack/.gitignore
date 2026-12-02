@@ -1,0 +1,8 @@
+﻿__pycache__/
+*.pyc
+00_总索引.html
+00_索引.md
+_QA报告.md
+!scripts/testdata/pack/00_总索引.html
+!scripts/testdata/pack/00_索引.md
+!scripts/testdata/pack/_QA报告.md

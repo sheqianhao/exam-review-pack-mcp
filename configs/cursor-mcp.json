@@ -1,0 +1,8 @@
+﻿{
+  "mcpServers": {
+    "exam-review-pack": {
+      "command": "python",
+      "args": ["<绝对路径>/exam-review-pack-mcp/server.py"]
+    }
+  }
+}

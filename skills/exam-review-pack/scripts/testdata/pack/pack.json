@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "course": "材料研究与测试方法",
+    "course_short": "材测",
+    "chapter": "第4章 热分析（测试样例）",
+    "scope": "p6–p16（样例，非全章）",
+    "scope_note": "仅用于脚本回归测试",
+    "time_hours": 2.0,
+    "exam_date": "",
+    "extras": ["只看计算"],
+    "entry": "A",
+    "reused_from": "样例",
+    "receipt": "附加要求：只看计算（已落实：A 级 2 点均为计算相关；03 占 30% 时间）",
+    "sources": [
+      {"label": "课件", "path": "材测/热分析.pdf", "kind": "pdf", "pages": 49,
+       "page_mode": "pN", "offset_note": "pN = PDF 第N页"}
+    ],
+    "unreadable_pages": [10],
+    "courseware_errors": ["p11 草酸钙 −CO 步写 18.5%，按式 19.2%"]
+  },
+  "points": [
+    {"id": "K07", "level": "A", "title": "TG 曲线名词与失重百分数", "page": "p6", "pages": [6],
+     "source": "课件", "forms": ["计算"], "quadrant": "必拿分", "minutes": 20, "has_calc": true,
+     "memory": "M₀ 分母锚", "memory_backup": "量纲校验",
+     "selfcheck": "给 M₀、M₁ 十秒内算出失重%，并说出分母为什么不是该段起点"},
+    {"id": "K11", "level": "A", "title": "一水草酸钙分步失重与产物", "page": "p11–p12", "pages": [11, 12],
+     "source": "课件", "forms": ["计算", "读图"], "quadrant": "主攻", "minutes": 25, "has_calc": true,
+     "memory": "12-18-30 三段数", "memory_backup": "摩尔比反推",
+     "selfcheck": "能默写三个失重台阶的百分数与对应产物"},
+    {"id": "K08", "level": "B", "title": "DTG 三条优越性", "page": "p7", "pages": [7],
+     "source": "课件", "forms": ["名词解释"], "quadrant": "扫一眼",
+     "why_level": "I=81 但只在选择里出现，背三句够", "action": "记：峰=最快点、面积∝质量、分辨力高"},
+    {"id": "K15", "level": "B", "title": "DTA 定义与峰向", "page": "p14–p15", "pages": [14, 15],
+     "source": "课件", "forms": ["选择"], "quadrant": "扫一眼",
+     "why_level": "本章样例只看计算，故降 B", "action": "记 ΔT>0 峰向上=放热"},
+    {"id": "K16", "level": "B", "title": "DTA 八项术语", "page": "p15–p16", "pages": [15, 16],
+     "source": "课件", "forms": ["名词解释"], "quadrant": "扫一眼",
+     "why_level": "名词解释题型，样例不展开", "action": "只记外推起始点一句"},
+    {"id": "K10", "level": "C", "title": "影响因素细目（气氛流量等）", "page": "p9–p10", "pages": [9, 10],
+     "source": "课件", "forms": ["简答"], "quadrant": "战略性放弃",
+     "why_level": "样例只保留方向结论", "action": "记方向：静态抬温、φ↑推高峰温"},
+    {"id": "K04", "level": "C", "title": "发展史年份", "page": "p1–p2", "pages": [1, 2],
+     "source": "课件", "forms": ["填空"], "quadrant": "战略性放弃",
+     "why_level": "零习题命中", "action": "只记 1887 / 1977"},
+    {"id": "K21", "level": "C", "title": "三种坩埚选用", "page": "p22–p23", "pages": [22, 23],
+     "source": "课件", "forms": ["选择"], "quadrant": "扫一眼",
+     "why_level": "样例范围外，占位", "action": "PtRh / Al₂O₃ / Al 三选一认得出"}
+  ],
+  "calc": [
+    {"id": "T1", "name": "失重百分数与摩尔数反推", "page": "p6", "pages": [6],
+     "points": ["K07", "K11"], "trap": "分母用该段起始质量"},
+    {"id": "T2", "name": "由失重反推分子式", "page": "p11", "pages": [11],
+     "points": ["K11"], "trap": "把 H₂O 与 CO 的摩尔质量记混"},
+    {"id": "T3", "name": "读 TG 台阶判反应步数", "page": "p12", "pages": [12],
+     "points": ["K11"], "trap": "把平台数当反应步数（平台数 = 步数 + 1）"}
+  ],
+  "schedule": [
+    {"seg": "①", "pct": 5, "task": "读 00 索引 + 02 放弃清单", "pass": "说出本章只考失重计算"},
+    {"seg": "②", "pct": 45, "task": "A1–A2 精读 + 默写公式", "pass": "白纸写出三段失重数与产物"},
+    {"seg": "③", "pct": 30, "task": "计算专项 T1–T3 各 1 道", "pass": "公式默写 + 单位不错"},
+    {"seg": "④", "pct": 15, "task": "自测题闭卷", "pass": "≥80%"},
+    {"seg": "⑤", "pct": 5, "task": "回看 p11/p12 原图", "pass": "说出每台阶对应哪一步"}
+  ],
+  "files": {
+    "detail": "01_A级详解.md",
+    "bc": "02_BC级索引.md",
+    "calc": "03_计算专项.md",
+    "schedule": "04_时间表.md",
+    "selftest": "05_自测题.md"
+  }
+}

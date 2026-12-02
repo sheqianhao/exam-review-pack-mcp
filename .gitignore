@@ -1,0 +1,11 @@
+﻿__pycache__/
+*.pyc
+*.bak-*
+*.zip
+# 生成的复习包产物（只保留 testdata 的输入 md/json）
+00_总索引.html
+00_总索引.pdf
+00_索引.md
+_QA报告.md
+_课件/
+!skills/exam-review-pack/scripts/testdata/pack/00_总索引.html
