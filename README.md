@@ -134,3 +134,20 @@ python skills/exam-review-pack/scripts/build_pack.py --pack skills/exam-review-p
 ## License
 
 MIT
+
+## DSH bundle（可选，带图形面板）
+
+`dsh-plugin/` 是同一套能力的 **DSH 插件（bundle）** 形态：装上后出现在插件列表，并在输入框下方加一栏
+「📥 批量导入」——一次填完目标 / 用时 / 资料 / 附加要求 / 索引体积，写进输入框后再发送。
+
+```bash
+cd dsh-plugin
+python install.py            # 复制到 profile、写 package.json 与 cordis.patch.yml（先备份）
+# 重启 DSH
+```
+
+- 卸载：`python install.py --uninstall`
+- patch 默认写**本机绝对路径**（最稳）；想用跨机共享的 `!!js` 求值版加 `--js`
+- 装完没出现面板/工具，先看 `dsh-plugin/README.md` 的排查三条
+
+两种形态可共存，但**不要同时启用**：它们注册同一个 `serverName: exam-review-pack`，会重复。

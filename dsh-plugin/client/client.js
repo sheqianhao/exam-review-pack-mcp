@@ -1,0 +1,267 @@
+/**
+ * dsh-plugin-exam-review-pack · 客户端半
+ *
+ * 输入框下方一栏「📥 批量导入」：点开表单一次填完
+ *   目标 · 期望用时 · 资料（路径或选择文件）· 附加要求 · 索引体积
+ * 提交只写入输入框，不自动发送。
+ *
+ * 注意：一律用 React.createElement，不用 jsx()/jsxs() ——
+ * React 19 的 jsx runtime 第三个参数是 key 而不是 children，写成第三个参数会让所有文字消失。
+ */
+window.__ModuleLoader__.load({
+	id: "dsh-plugin-exam-review-pack",
+	factory(require) {
+		const React = require('react');
+		const h = React.createElement;
+		const { useState } = React;
+
+		const inject = ['slots', 'sessions', 'conversation'];
+
+		// 颜色全部用系统色，自动跟随浅色 / 深色主题
+		const C = {
+			text: 'CanvasText',
+			bg: 'Canvas',
+			field: 'Field',
+			fieldText: 'FieldText',
+			border: 'color-mix(in srgb, CanvasText 22%, transparent)',
+			muted: 'color-mix(in srgb, CanvasText 62%, transparent)',
+			accent: 'Highlight',
+			accentText: 'HighlightText',
+			chipOn: 'color-mix(in srgb, Highlight 18%, transparent)',
+		};
+
+		const S = {
+			btn: {
+				display: 'inline-flex', alignItems: 'center', gap: '6px',
+				height: '28px', padding: '0 10px', borderRadius: '8px',
+				border: '1px solid ' + C.border, background: C.bg, color: C.text,
+				fontSize: '12.5px', cursor: 'pointer', whiteSpace: 'nowrap', font: 'inherit',
+			},
+			backdrop: {
+				position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.45)',
+				display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px',
+			},
+			card: {
+				width: 'min(600px, 100%)', maxHeight: '86vh', overflow: 'auto',
+				borderRadius: '14px', padding: '18px 20px 16px',
+				background: C.bg, color: C.text, border: '1px solid ' + C.border,
+				boxShadow: '0 18px 48px rgba(0,0,0,.35)',
+				fontSize: '13px', lineHeight: 1.65,
+			},
+			h: { margin: '0 0 4px', fontSize: '15px', fontWeight: 600, color: C.text },
+			sub: { margin: '0 0 14px', fontSize: '12px', color: C.muted },
+			label: { display: 'block', margin: '14px 0 6px', fontSize: '12.5px', fontWeight: 600, color: C.text },
+			help: { fontSize: '11.5px', color: C.muted },
+			input: {
+				width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: '8px',
+				fontSize: '13px', font: 'inherit', border: '1px solid ' + C.border,
+				background: C.field, color: C.fieldText, outline: 'none',
+			},
+			area: {
+				width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: '8px',
+				fontSize: '13px', font: 'inherit', border: '1px solid ' + C.border,
+				background: C.field, color: C.fieldText, outline: 'none',
+				minHeight: '66px', resize: 'vertical',
+			},
+			row: { display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' },
+			chip: (on) => ({
+				padding: '4px 10px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer',
+				font: 'inherit', color: C.text,
+				border: '1px solid ' + (on ? C.accent : C.border),
+				background: on ? C.chipOn : 'transparent',
+			}),
+			radio: (on) => ({
+				flex: '1 1 160px', padding: '8px 10px', borderRadius: '9px', cursor: 'pointer',
+				border: '1px solid ' + (on ? C.accent : C.border),
+				background: on ? C.chipOn : 'transparent',
+				textAlign: 'left', color: C.text, font: 'inherit',
+			}),
+			foot: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' },
+			primary: {
+				padding: '7px 16px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', font: 'inherit',
+				border: '1px solid ' + C.accent, background: C.accent, color: C.accentText,
+			},
+			ghost: {
+				padding: '7px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', font: 'inherit',
+				border: '1px solid ' + C.border, background: 'transparent', color: C.text,
+			},
+			err: { marginTop: '10px', fontSize: '12.5px', color: '#c0392b' },
+		};
+
+		const EXTRAS = ['只看计算', '名词解释为主', '开卷 / 可带公式表', '只考客观题', '不赶时间（详细版）', '整门课'];
+		const MEDIA = [
+			['core', 'core（推荐）', '只嵌 A 级与计算题的课件页，约 2–3 MB'],
+			['embed', 'embed', '所有引用页都嵌，最大，但点页码一定有效'],
+			['link', 'link', '不嵌图，链原文件，最小；整门课用它'],
+		];
+
+		function apply(ctx) {
+			function BatchImportButton() {
+				const [open, setOpen] = useState(false);
+				return h(React.Fragment, null,
+					h('button', {
+						type: 'button', style: S.btn,
+						title: '一次填完：目标 / 用时 / 资料 / 附加要求 / 体积',
+						onClick: function () { setOpen(true); },
+					}, '📥', h('span', null, '批量导入')),
+					open ? h(BatchImportForm, { onClose: function () { setOpen(false); } }) : null
+				);
+			}
+
+			function BatchImportForm(props) {
+				const [target, setTarget] = useState('');
+				const [hours, setHours] = useState('5');
+				const [files, setFiles] = useState('');
+				const [extras, setExtras] = useState([]);
+				const [other, setOther] = useState('');
+				const [media, setMedia] = useState('core');
+				const [err, setErr] = useState('');
+
+				const toggle = function (name) {
+					setExtras(function (cur) {
+						return cur.indexOf(name) >= 0
+							? cur.filter(function (x) { return x !== name; })
+							: cur.concat([name]);
+					});
+				};
+
+				const pickFiles = function (ev) {
+					const list = ev.target.files || [];
+					const paths = [];
+					for (let i = 0; i < list.length; i++) {
+						const f = list[i];
+						if (f.path) paths.push(f.path); // Electron 渲染进程的 File 带 path
+					}
+					ev.target.value = '';
+					if (paths.length) {
+						setFiles(function (cur) { return (cur ? cur.replace(/\s*$/, '\n') : '') + paths.join('\n'); });
+					} else {
+						setErr('浏览器不提供本地路径。请把文件直接拖进输入框，或在下面手写路径。');
+					}
+				};
+
+				const submit = function () {
+					try {
+						if (!target.trim()) { setErr('先写目标：哪门课 / 第几章（或“整门课”）'); return; }
+						const hr = Number(hours);
+						if (!isFinite(hr) || hr <= 0) { setErr('期望用时要填正数（小时），例如 5'); return; }
+						const dialog = ctx.get('conversation');
+						const sessionId = ctx.sessions.list.getSnapshot().current;
+						if (!dialog || !sessionId || typeof dialog.input?.for !== 'function') {
+							setErr('当前没有打开的会话，或会话服务不可用');
+							return;
+						}
+						const mediaLabel = media === 'core' ? 'core（默认，只嵌关键页）'
+							: media === 'embed' ? 'embed（全嵌，体积最大）'
+							: 'link（不嵌图，最小，整门课用）';
+						const allExtras = extras.slice();
+						if (other.trim()) allExtras.push(other.trim());
+						const lines = [
+							'整理 ' + target.trim() + '，预计复习 ' + hr + ' 小时。',
+							files.trim() ? '资料：\n' + files.trim() : '资料：见本会话附件 / 工作区（先用 ingest 清点）。',
+							allExtras.length ? '附加要求：' + allExtras.join('、') : '',
+							'索引体积：--media ' + media + '（' + mediaLabel + '）；产物要 PDF，不要 HTML。',
+							'请按 exam-review-pack 流程执行：先 ingest 清点资料 → budget(' + hr + ') 定预算 → 抽点定级写 01–05 → build_pack(media="' + media + '") 过质量门。',
+						].filter(Boolean);
+						dialog.input.for(ctx.sessions.scope(sessionId)).setDraft(lines.join('\n\n'));
+						props.onClose();
+					} catch (e) {
+						setErr(String(e && e.message ? e.message : e));
+					}
+				};
+
+				return h('div', {
+					style: S.backdrop,
+					onClick: function (ev) { if (ev.target === ev.currentTarget) props.onClose(); },
+				},
+					h('div', { style: S.card },
+						h('h3', { style: S.h }, '批量导入 · 生成整理任务'),
+						h('p', { style: S.sub }, '填完点「写入输入框」，不会自动发送；你可以再改措辞后自己发送。'),
+
+						h('label', { style: S.label }, '1. 目标（课程 / 章节）'),
+						h('input', {
+							style: S.input, value: target,
+							placeholder: '例：金属相变 第4章 马氏体转变',
+							onChange: function (e) { setTarget(e.target.value); },
+						}),
+
+						h('label', { style: S.label }, '2. 期望复习用时（小时）'),
+						h('input', {
+							style: S.input, value: hours, inputMode: 'decimal',
+							placeholder: '例：5',
+							onChange: function (e) { setHours(e.target.value); },
+						}),
+
+						h('label', { style: S.label }, '3. 资料'),
+						h('div', { style: S.row },
+							h('button', {
+								type: 'button', style: S.ghost,
+								onClick: function () { document.getElementById('erp-file').click(); },
+							}, '选择文件…'),
+							h('input', {
+								id: 'erp-file', type: 'file', multiple: true,
+								style: { display: 'none' }, onChange: pickFiles,
+							}),
+							h('span', { style: S.help }, '或把文件直接拖进输入框')
+						),
+						h('textarea', {
+							style: S.area, value: files,
+							placeholder: '一行一个路径；留空则让 AI 用 ingest 自己找。\nE:\\资料备份\\专业课\\金属相变\\《相变导论》第4章 马氏体转变.pptx',
+							onChange: function (e) { setFiles(e.target.value); },
+						}),
+
+						h('label', { style: S.label }, '4. 附加要求（可多选，也可自己写）'),
+						h('div', { style: S.row },
+							EXTRAS.map(function (name) {
+								const on = extras.indexOf(name) >= 0;
+								return h('button', {
+									type: 'button', key: name, style: S.chip(on),
+									onClick: function () { toggle(name); },
+								}, name);
+							})
+						),
+						h('input', {
+							style: Object.assign({}, S.input, { marginTop: '6px' }), value: other,
+							placeholder: '其他要求（可留空），例：第 3 节不考、要中英术语对照',
+							onChange: function (e) { setOther(e.target.value); },
+						}),
+
+						h('label', { style: S.label }, '5. 索引体积（PDF 里嵌不嵌课件图）'),
+						h('div', { style: S.row },
+							MEDIA.map(function (m) {
+								const on = media === m[0];
+								return h('button', {
+									type: 'button', key: m[0], style: S.radio(on),
+									onClick: function () { setMedia(m[0]); },
+								},
+									h('div', { style: { fontWeight: 600 } }, m[1]),
+									h('div', { style: { fontSize: '11.5px', color: C.muted } }, m[2])
+								);
+							})
+						),
+
+						err ? h('div', { style: S.err }, err) : null,
+
+						h('div', { style: S.foot },
+							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '取消'),
+							h('button', { type: 'button', style: S.primary, onClick: submit }, '写入输入框')
+						)
+					)
+				);
+			}
+
+			function mount(slotName, id, order) {
+				try {
+					ctx.slots.inject(slotName, function () {
+						return ctx.slots.register({ name: slotName, id: id, order: order }, BatchImportButton);
+					});
+				} catch (e) { /* 该 slot 不存在时忽略 */ }
+			}
+
+			mount('conversation.composer.dock', 'exam-review-pack-import', 40);
+			mount('conversation.session.header.actions', 'exam-review-pack-import-h', 40);
+		}
+
+		return { inject: inject, apply: apply };
+	},
+});

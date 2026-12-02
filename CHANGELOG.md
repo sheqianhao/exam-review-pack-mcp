@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — 2026-12-02
+
+- 新增 **DSH bundle 形态**（`dsh-plugin/`）：出现在插件列表，并在输入框下方加一栏「📥 批量导入」面板。
+- 客户端 UI 用 `React.createElement`（React 19 的 `jsx()` 第三参是 key，不是 children），颜色走系统色跟随主题。
+- `dsh-plugin/install.py`：复制到 profile、写 `package.json` 与 `cordis.patch.yml`，支持 `--uninstall`；
+  patch 默认写本机绝对路径，`--js` 走 `!!js` 可移植版。
+- 记录两处踩坑：profile 补丁层新增行必须 `- insert:`（裸 `- id:` 静默忽略）；
+  写给 DSH 的 JSON 不能带 BOM。
+
+
 ## 0.4.0 — 2026-12-02
 
 - **零散文件可用**：`scaffold_pack` 新增 `files`（可为绝对路径）；`build_pack --copy-sources` 把课件快照进
