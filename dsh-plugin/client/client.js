@@ -134,83 +134,13 @@ window.__ModuleLoader__.load({
 					absorbFiles(list);
 				};
 
-				const absorbFiles = async function (fileList) {
+				const absorbFiles = function (fileList) {
 					const list = Array.from(fileList || []);
 					if (!list.length) return;
-					setErr('正在上传 ' + list.length + ' 个文件…');
-					const got = [];
-					const failed = [];
-					for (const f of list) {
-						try {
-							const res = await fetch('/plugin/exam-review-pack/upload?name=' + encodeURIComponent(f.name), {
-								method: 'POST',
-								headers: { 'Content-Type': 'application/octet-stream' },
-								body: f,
-							});
-							let payload = null;
-							try { payload = await res.json(); } catch (e) {}
-							if (!res.ok || !payload || !payload.ok) {
-								throw new Error((payload && payload.error) || ('HTTP ' + res.status));
-							}
-							got.push(payload.path);
-						} catch (e) {
-							failed.push(f.name + ': ' + (e && e.message ? e.message : e));
-						}
-					}
-					if (got.length) {
-						setFiles(function (cur) {
-							return (cur ? cur.replace(/\s*$/, '\n') : '') + got.join('\n');
-						});
-					}
-					setErr(failed.length
-						? ('部分上传失败 → ' + failed.join('；') + (got.length ? '（成功的已填入）' : ''))
-						: '');
+					const names = list.map(function (f) { return f.name; }).join('、');
+					setErr('已识别 ' + list.length + ' 个文件（' + names + '），但浏览器不给本地路径。'
+						+ '请把它们直接拖进输入框——附件会随消息一起发给 AI，我这边不用路径也能读。');
 				};
-
-				useEffect(function () {
-					const seen = new WeakSet();
-					const hasFiles = function (e) {
-						const t = e.dataTransfer && e.dataTransfer.types;
-						return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0;
-					};
-					const onEnterOrOver = function (e) {
-						if (!hasFiles(e)) return;
-						e.preventDefault();
-						e.stopPropagation();
-						try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
-						setDragging(true);
-					};
-					const onDrop = function (e) {
-						if (seen.has(e)) return;
-						seen.add(e);
-						if (!hasFiles(e)) return;
-						e.preventDefault();
-						e.stopPropagation();
-						setDragging(false);
-						try { window.dispatchEvent(new Event('dragend')); } catch (err) {}
-						const files = e.dataTransfer && e.dataTransfer.files;
-						if (files && files.length) absorbFiles(files);
-					};
-					const onEnd = function () { setDragging(false); };
-					// window 捕获最先拿到，document 捕获兜住只在 document 上派发的场景
-					const targets = [window, document];
-					for (let i = 0; i < targets.length; i++) {
-						targets[i].addEventListener('dragenter', onEnterOrOver, true);
-						targets[i].addEventListener('dragover', onEnterOrOver, true);
-						targets[i].addEventListener('drop', onDrop, true);
-						targets[i].addEventListener('dragend', onEnd, true);
-						targets[i].addEventListener('dragleave', onEnd, true);
-					}
-					return function () {
-						for (let i = 0; i < targets.length; i++) {
-							targets[i].removeEventListener('dragenter', onEnterOrOver, true);
-							targets[i].removeEventListener('dragover', onEnterOrOver, true);
-							targets[i].removeEventListener('drop', onDrop, true);
-							targets[i].removeEventListener('dragend', onEnd, true);
-							targets[i].removeEventListener('dragleave', onEnd, true);
-						}
-					};
-				}, []);
 
 				const onDrop = function (ev) {
 					ev.preventDefault();
@@ -296,7 +226,7 @@ window.__ModuleLoader__.load({
 								id: 'erp-file', type: 'file', multiple: true,
 								style: { display: 'none' }, onChange: pickFiles,
 							}),
-							h('span', { style: S.help }, dragging ? '松手即可导入 ✓' : '或把文件直接拖进输入框')
+							h('span', { style: S.help }, dragging ? '把文件拖进输入框即可 ✓' : '')
 						),
 						h('textarea', {
 							style: S.area, value: files, onDrop: onDrop, onDragOver: onDragOver,

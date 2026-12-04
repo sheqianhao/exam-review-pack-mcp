@@ -89,8 +89,14 @@ async function handle(req, res) {
   }
 }
 
+export const name = 'exam-review-pack';
+// 不声明 inject：服务名写错会直接导致插件不激活；运行时用 ctx.webServer / ctx.get 探测。
+export const inject = [];
+
+log('module evaluated');
+
 export function apply(ctx) {
-  log('apply start: webServer=' + !!ctx.webServer
+  log('apply start: name=' + name + ' webServer=' + !!ctx.webServer
     + ' get=' + typeof ctx.get
     + ' effect=' + typeof ctx.effect);
 
