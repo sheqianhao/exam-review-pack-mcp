@@ -1,363 +1,263 @@
 /**
  * dsh-plugin-exam-review-pack · 客户端半
  *
- * 输入框下方一栏「📥 批量导入」：点开表单一次填完
- *   目标 · 期望用时 · 资料（路径或选择文件）· 附加要求 · 索引体积
- * 提交只写入输入框，不自动发送。
+ * 输入框附近一个「📥 批量导入」：填目标 / 用时 / 资料路径 / 附加要求 / 体积，
+ * 生成一段任务指令并**尽量写进输入框**（不自动发送）。
  *
- * 注意：一律用 React.createElement，不用 jsx()/jsxs() ——
- * React 19 的 jsx runtime 第三个参数是 key 而不是 children，写成第三个参数会让所有文字消失。
+ * 写入是三级兜底，且会把真实结果写回面板：
+ *   1) 宿主会话服务 conversation.input.for(scope).setDraft()
+ *   2) 页面上的 textarea / contenteditable 直接设值并派发 input
+ *   3) 复制到剪贴板，提示 Ctrl+V
+ *
+ * 不使用 jsx()/jsxs()：React 19 的 jsx 第三参是 key，不是 children。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-plugin-exam-review-pack",
 	factory(require) {
 		const React = require('react');
 		const h = React.createElement;
-		const { useState, useEffect, useRef } = React;
+		const { useState, useRef, useLayoutEffect } = React;
 
 		const inject = ['slots', 'sessions', 'conversation'];
 
-		// 颜色全部用系统色，自动跟随浅色 / 深色主题
 		const C = {
-			text: 'CanvasText',
-			bg: 'Canvas',
-			field: 'Field',
-			fieldText: 'FieldText',
+			text: 'CanvasText', bg: 'Canvas', field: 'Field', fieldText: 'FieldText',
 			border: 'color-mix(in srgb, CanvasText 22%, transparent)',
 			muted: 'color-mix(in srgb, CanvasText 62%, transparent)',
-			accent: 'Highlight',
-			accentText: 'HighlightText',
-			chipOn: 'color-mix(in srgb, Highlight 18%, transparent)',
+			accent: 'Highlight', accentText: 'HighlightText',
+			on: 'color-mix(in srgb, Highlight 16%, transparent)',
+			ok: '#1a7f37', bad: '#c0392b',
 		};
 
 		const S = {
 			btn: {
-				display: 'inline-flex', alignItems: 'center', gap: '6px',
-				height: '28px', padding: '0 10px', borderRadius: '8px',
-				border: '1px solid ' + C.border, background: C.bg, color: C.text,
-				fontSize: '12.5px', cursor: 'pointer', whiteSpace: 'nowrap', font: 'inherit',
+				display: 'inline-flex', alignItems: 'center', gap: '6px', height: '28px',
+				padding: '0 10px', borderRadius: '8px', border: '1px solid ' + C.border,
+				background: C.bg, color: C.text, fontSize: '12.5px', font: 'inherit',
+				cursor: 'pointer', whiteSpace: 'nowrap',
 			},
 			backdrop: {
 				position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.45)',
 				display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px',
 			},
 			card: {
-				width: 'min(600px, 100%)', maxHeight: '86vh', overflow: 'auto',
-				borderRadius: '14px', padding: '18px 20px 16px',
-				background: C.bg, color: C.text, border: '1px solid ' + C.border,
-				boxShadow: '0 18px 48px rgba(0,0,0,.35)',
-				fontSize: '13px', lineHeight: 1.65,
+				width: 'min(600px, 100%)', maxHeight: '88vh', overflow: 'auto',
+				borderRadius: '14px', padding: '18px 20px 16px', background: C.bg,
+				color: C.text, border: '1px solid ' + C.border,
+				boxShadow: '0 18px 48px rgba(0,0,0,.35)', fontSize: '13px', lineHeight: 1.65,
 			},
 			h: { margin: '0 0 4px', fontSize: '15px', fontWeight: 600, color: C.text },
-			sub: { margin: '0 0 14px', fontSize: '12px', color: C.muted },
+			sub: { margin: '0 0 12px', fontSize: '12px', color: C.muted },
 			label: { display: 'block', margin: '14px 0 6px', fontSize: '12.5px', fontWeight: 600, color: C.text },
-			help: { fontSize: '11.5px', color: C.muted },
+			help: { marginTop: '4px', fontSize: '11.5px', color: C.muted },
 			input: {
 				width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: '8px',
 				fontSize: '13px', font: 'inherit', border: '1px solid ' + C.border,
 				background: C.field, color: C.fieldText, outline: 'none',
 			},
-			area: {
-				width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: '8px',
-				fontSize: '13px', font: 'inherit', border: '1px solid ' + C.border,
-				background: C.field, color: C.fieldText, outline: 'none',
-				minHeight: '66px', resize: 'vertical',
-			},
 			row: { display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' },
 			chip: (on) => ({
 				padding: '4px 10px', borderRadius: '999px', fontSize: '12px', cursor: 'pointer',
-				font: 'inherit', color: C.text,
+				font: 'inherit', color: C.text, background: on ? C.on : 'transparent',
 				border: '1px solid ' + (on ? C.accent : C.border),
-				background: on ? C.chipOn : 'transparent',
 			}),
 			radio: (on) => ({
 				flex: '1 1 160px', padding: '8px 10px', borderRadius: '9px', cursor: 'pointer',
 				border: '1px solid ' + (on ? C.accent : C.border),
-				background: on ? C.chipOn : 'transparent',
-				textAlign: 'left', color: C.text, font: 'inherit',
+				background: on ? C.on : 'transparent', textAlign: 'left', color: C.text, font: 'inherit',
 			}),
 			foot: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' },
 			primary: {
-				padding: '7px 16px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', font: 'inherit',
-				border: '1px solid ' + C.accent, background: C.accent, color: C.accentText,
+				padding: '7px 16px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px',
+				font: 'inherit', border: '1px solid ' + C.accent, background: C.accent, color: C.accentText,
 			},
 			ghost: {
-				padding: '7px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', font: 'inherit',
-				border: '1px solid ' + C.border, background: 'transparent', color: C.text,
+				padding: '7px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px',
+				font: 'inherit', border: '1px solid ' + C.border, background: 'transparent', color: C.text,
 			},
-			err: { marginTop: '10px', fontSize: '12.5px', color: '#c0392b' },
+			status: (kind) => ({
+				marginTop: '12px', padding: '8px 10px', borderRadius: '8px', fontSize: '12.5px',
+				whiteSpace: 'pre-wrap', color: kind === 'bad' ? C.bad : C.ok,
+				background: kind === 'bad' ? 'rgba(192,57,43,.10)' : 'rgba(26,127,55,.10)',
+				border: '1px solid ' + (kind === 'bad' ? 'rgba(192,57,43,.35)' : 'rgba(26,127,55,.35)'),
+			}),
 		};
 
 		const EXTRAS = ['只看计算', '名词解释为主', '开卷 / 可带公式表', '只考客观题', '不赶时间（详细版）', '整门课'];
 		const MEDIA = [
 			['core', 'core（推荐）', '只嵌 A 级与计算题的课件页，约 2–3 MB'],
-			['embed', 'embed', '所有引用页都嵌，最大，但点页码一定有效'],
+			['embed', 'embed', '所有引用页都嵌，最大'],
 			['link', 'link', '不嵌图，链原文件，最小；整门课用它'],
 		];
 
 		function apply(ctx) {
-			function BatchImportButton() {
+			function Button() {
 				const [open, setOpen] = useState(false);
 				return h(React.Fragment, null,
 					h('button', {
 						type: 'button', style: S.btn,
-						title: '一次填完：目标 / 用时 / 资料 / 附加要求 / 体积',
+						title: '填写目标 / 用时 / 路径 / 附加要求 / 体积，生成任务指令',
 						onClick: function () { setOpen(true); },
 					}, '📥', h('span', null, '批量导入')),
-					open ? h(BatchImportForm, { onClose: function () { setOpen(false); } }) : null
+					open ? h(Form, { onClose: function () { setOpen(false); } }) : null
 				);
 			}
 
-			function BatchImportForm(props) {
+			function Form(props) {
 				const [target, setTarget] = useState('');
 				const [hours, setHours] = useState('5');
-				const [files, setFiles] = useState('');
+				const [path, setPath] = useState('');
 				const [extras, setExtras] = useState([]);
 				const [other, setOther] = useState('');
 				const [media, setMedia] = useState('core');
-				const [err, setErr] = useState('');
-				const [fallback, setFallback] = useState('');
+				const [status, setStatus] = useState(null); // {kind, text}
 				const cardRef = useRef(null);
-				const [dragging, setDragging] = useState(false);
 
-				const toggle = function (name) {
-					setExtras(function (cur) {
-						return cur.indexOf(name) >= 0
-							? cur.filter(function (x) { return x !== name; })
-							: cur.concat([name]);
-					});
+				const toggle = (name) => setExtras((cur) => cur.includes(name) ? cur.filter((x) => x !== name) : cur.concat([name]));
+
+				const compose = () => {
+					const hr = Number(hours);
+					const mediaLabel = media === 'core' ? 'core（默认，只嵌关键页）'
+						: media === 'embed' ? 'embed（全嵌，体积最大）' : 'link（不嵌图，最小，整门课用）';
+					const all = extras.concat(other.trim() ? [other.trim()] : []);
+					const lines = [
+						'整理 ' + target.trim() + '，预计复习 ' + hr + ' 小时。',
+						path.trim() ? '资料路径：' + path.trim() : '资料：请先用 ingest 清点工作区/附件，再开始。',
+						all.length ? '附加要求：' + all.join('、') : '',
+						'索引体积：--media ' + media + '（' + mediaLabel + '）；产物要 PDF，不要 HTML。',
+						'请按 exam-review-pack 流程执行：ingest 清点 → budget(' + hr + ') → 抽点定级写 01–05 → build_pack(media="' + media + '") 过质量门。',
+					].filter(Boolean);
+					return lines.join('\n\n');
 				};
 
-				const pickFiles = function (ev) {
-					const list = ev.target.files || [];
-					ev.target.value = '';
-					absorbFiles(list);
-				};
-
-				let uploadBase = null;
-				const findUploadBase = async function () {
-					if (uploadBase) return uploadBase;
-					for (let port = 8765; port <= 8774; port++) {
-						try {
-							const ctl = new AbortController();
-							const timer = setTimeout(function () { ctl.abort(); }, 900);
-							const res = await fetch('http://127.0.0.1:' + port + '/ping', { signal: ctl.signal });
-							clearTimeout(timer);
-							if (res.ok) {
-								const j = await res.json();
-								if (j && j.ok) { uploadBase = 'http://127.0.0.1:' + port; return uploadBase; }
-							}
-						} catch (e) { /* 该端口不可用，试下一个 */ }
-					}
-					return null;
-				};
-
-				const absorbFiles = async function (fileList) {
-					const list = Array.from(fileList || []);
-					if (!list.length) return;
-					setErr('正在上传 ' + list.length + ' 个文件…');
-					const base = await findUploadBase();
-					if (!base) {
-						setErr('本地上传端口（8765-8774）没起来：请确认 MCP 服务器 exam-review-pack 正在运行；'
-							+ '也可以手写路径，或把文件拖进输入框作为附件。');
-						return;
-					}
-					const got = [];
-					const failed = [];
-					for (const f of list) {
-						try {
-							const res = await fetch(base + '/upload?name=' + encodeURIComponent(f.name), {
-								method: 'POST',
-								headers: { 'Content-Type': 'application/octet-stream' },
-								body: f,
-							});
-							let payload = null;
-							try { payload = await res.json(); } catch (e) {}
-							if (!res.ok || !payload || !payload.ok) {
-								throw new Error((payload && payload.error) || ('HTTP ' + res.status));
-							}
-							got.push(payload.path);
-						} catch (e) {
-							failed.push(f.name + ': ' + (e && e.message ? e.message : e));
-						}
-					}
-					if (got.length) {
-						setFiles(function (cur) {
-							return (cur ? cur.replace(/\s*$/, '\n') : '') + got.join('\n');
-						});
-					}
-					setErr(failed.length
-						? ('部分上传失败 → ' + failed.join('；') + (got.length ? '（成功的已填入）' : ''))
-						: '');
-				};
-
-				const onDrop = function (ev) {
-					ev.preventDefault();
-					ev.stopPropagation();
-					if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
-						absorbFiles(ev.dataTransfer.files);
-					}
-				};
-
-				const onDragOver = function (ev) {
-					ev.preventDefault();
-					ev.stopPropagation();
-					try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
-				};
-
-				const submit = function () {
+				const tryHostDraft = (text) => {
+					let err = '';
 					try {
-						if (!target.trim()) { setErr('先写目标：哪门课 / 第几章（或“整门课”）'); return; }
-						const hr = Number(hours);
-						if (!isFinite(hr) || hr <= 0) { setErr('期望用时要填正数（小时），例如 5'); return; }
-						let dialog = null;
-						let sessionId = null;
-						try {
-							dialog = ctx.get('conversation');
-							sessionId = ctx.sessions.list.getSnapshot().current;
-						} catch (e) { /* 新会话可能还没有 current */ }
-						const mediaLabel = media === 'core' ? 'core（默认，只嵌关键页）'
-							: media === 'embed' ? 'embed（全嵌，体积最大）'
-							: 'link（不嵌图，最小，整门课用）';
-						const allExtras = extras.slice();
-						if (other.trim()) allExtras.push(other.trim());
-						const lines = [
-							'整理 ' + target.trim() + '，预计复习 ' + hr + ' 小时。',
-							files.trim() ? '资料：\n' + files.trim() : '资料：见本会话附件 / 工作区（先用 ingest 清点）。',
-							allExtras.length ? '附加要求：' + allExtras.join('、') : '',
-							'索引体积：--media ' + media + '（' + mediaLabel + '）；产物要 PDF，不要 HTML。',
-							'请按 exam-review-pack 流程执行：先 ingest 清点资料 → budget(' + hr + ') 定预算 → 抽点定级写 01–05 → build_pack(media="' + media + '") 过质量门。',
-						].filter(Boolean);
-						const text = lines.join('\n\n');
-						if (dialog && sessionId && typeof dialog.input?.for === 'function') {
-							try {
-								dialog.input.for(ctx.sessions.scope(sessionId)).setDraft(text);
-								props.onClose();
-								return;
-							} catch (e) { /* 落到下面的兜底 */ }
+						const conversation = ctx.get('conversation');
+						const sessionId = ctx.sessions.list.getSnapshot().current;
+						if (!conversation) err = 'conversation 服务不可用';
+						else if (!sessionId) err = '当前没有会话 id（新会话未建立）';
+						else if (typeof conversation.input?.for !== 'function') err = 'conversation.input.for 不可用';
+						else {
+							conversation.input.for(ctx.sessions.scope(sessionId)).setDraft(text);
+							return { ok: true, how: '会话草稿' };
 						}
-						// 新会话没有 session id 时的兜底：直接写进页面上真正的输入框并触发 input 事件
-						const wrote = (function () {
-							try {
-								const mine = cardRef.current;
-								const areas = Array.prototype.slice.call(document.querySelectorAll('textarea, [contenteditable="true"]'));
-								for (let i = 0; i < areas.length; i++) {
-									const el = areas[i];
-									if (mine && mine.contains(el)) continue;
-									if (el.offsetParent === null) continue;
-									if (el.tagName === 'TEXTAREA') {
-										const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-										setter.call(el, text);
-									} else {
-										el.focus();
-										document.execCommand && document.execCommand('selectAll', false, null);
-										el.textContent = text;
-									}
-									el.dispatchEvent(new Event('input', { bubbles: true }));
-									el.dispatchEvent(new Event('change', { bubbles: true }));
-									el.focus();
-									return true;
-								}
-							} catch (e) { /* 落回复制框 */ }
-							return false;
-						})();
-						if (wrote) { props.onClose(); return; }
-						setFallback(text);
-						setErr('没能自动写进输入框，请复制下面这段粘贴发送：');
 					} catch (e) {
-						setErr(String(e && e.message ? e.message : e));
+						err = 'setDraft 抛错: ' + (e && e.message ? e.message : e);
 					}
+					return { ok: false, err: err };
+				};
+
+				const tryDom = (text) => {
+					try {
+						const mine = cardRef.current;
+						const nodes = Array.prototype.slice.call(
+							document.querySelectorAll('textarea, [contenteditable="true"]'));
+						for (let i = 0; i < nodes.length; i++) {
+							const el = nodes[i];
+							if (mine && mine.contains(el)) continue;
+							if (el.offsetParent === null) continue;
+							if (el.readOnly) continue;
+							if (el.tagName === 'TEXTAREA') {
+								const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+								setter.call(el, text);
+							} else {
+								el.focus();
+								el.textContent = text;
+							}
+							el.dispatchEvent(new Event('input', { bubbles: true }));
+							el.dispatchEvent(new Event('change', { bubbles: true }));
+							el.focus();
+							return { ok: true, how: '直接写入页面输入框' };
+						}
+						return { ok: false, err: '页面上找不到可写的输入框' };
+					} catch (e) {
+						return { ok: false, err: 'DOM 写入抛错: ' + (e && e.message ? e.message : e) };
+					}
+				};
+
+				const copyText = async (text) => {
+					try {
+						await navigator.clipboard.writeText(text);
+						return { ok: true, how: '已复制到剪贴板（在输入框按 Ctrl+V）' };
+					} catch (e) {
+						return { ok: false, err: '剪贴板不可用: ' + (e && e.message ? e.message : e) };
+					}
+				};
+
+				const submit = async () => {
+					if (!target.trim()) { setStatus({ kind: 'bad', text: '先写目标：哪门课 / 第几章（或“整门课”）' }); return; }
+					const hr = Number(hours);
+					if (!isFinite(hr) || hr <= 0) { setStatus({ kind: 'bad', text: '期望用时要填正数（小时），例如 5' }); return; }
+					const text = compose();
+
+					const a = tryHostDraft(text);
+					if (a.ok) { setStatus({ kind: 'ok', text: '已写入输入框（' + a.how + '），可直接发送。' }); props.onClose(); return; }
+
+					const b = tryDom(text);
+					if (b.ok) { setStatus({ kind: 'ok', text: '已写入输入框（' + b.how + '）。' }); props.onClose(); return; }
+
+					const c = await copyText(text);
+					const detail = [a.err, b.err].filter(Boolean).join('；');
+					setStatus({
+						kind: c.ok ? 'ok' : 'bad',
+						text: (c.ok ? c.how + '。' : '写入失败，剪贴板也不可用。') + '\n原因：' + (detail || c.err || '未知'),
+					});
 				};
 
 				return h('div', {
 					style: S.backdrop,
-					onClick: function (ev) { if (ev.target === ev.currentTarget) props.onClose(); },
+					onClick: (ev) => { if (ev.target === ev.currentTarget) props.onClose(); },
 				},
-					h('div', { style: S.card, ref: cardRef, onDrop: onDrop, onDragOver: onDragOver },
+					h('div', { style: S.card, ref: cardRef },
 						h('h3', { style: S.h }, '批量导入 · 生成整理任务'),
-						h('p', { style: S.sub }, '填完点「写入输入框」，不会自动发送；你可以再改措辞后自己发送。'),
+						h('p', { style: S.sub }, '填完点「写入输入框」；不自动发送，你确认后自己点发送。'),
 
 						h('label', { style: S.label }, '1. 目标（课程 / 章节）'),
 						h('input', {
-							style: S.input, value: target,
-							placeholder: '例：金属相变 第4章 马氏体转变',
-							onChange: function (e) { setTarget(e.target.value); },
+							style: S.input, value: target, placeholder: '例：金属相变 第4章 马氏体转变',
+							onChange: (e) => setTarget(e.target.value),
 						}),
 
 						h('label', { style: S.label }, '2. 期望复习用时（小时）'),
 						h('input', {
-							style: S.input, value: hours, inputMode: 'decimal',
-							placeholder: '例：5',
-							onChange: function (e) { setHours(e.target.value); },
+							style: S.input, value: hours, inputMode: 'decimal', placeholder: '例：5',
+							onChange: (e) => setHours(e.target.value),
 						}),
 
-						h('label', { style: S.label }, '3. 资料'),
-						h('div', { style: S.row },
-							h('button', {
-								type: 'button', style: S.ghost,
-								onClick: function () { document.getElementById('erp-file').click(); },
-							}, '选择文件…'),
-							h('input', {
-								id: 'erp-file', type: 'file', multiple: true,
-								style: { display: 'none' }, onChange: pickFiles,
-							}),
-							h('span', { style: S.help }, dragging ? '松手即可上传 ✓' : '')
-						),
-						h('textarea', {
-							style: S.area, value: files, onDrop: onDrop, onDragOver: onDragOver,
-							placeholder: '一行一个路径；留空则让 AI 用 ingest 自己找。\nE:\\资料备份\\专业课\\金属相变\\《相变导论》第4章 马氏体转变.pptx',
-							onChange: function (e) { setFiles(e.target.value); },
+						h('label', { style: S.label }, '3. 资料路径（文件夹或文件，留空则让 AI 自己找）'),
+						h('input', {
+							style: S.input, value: path,
+							placeholder: '例：E:\\资料备份\\专业课\\金属相变',
+							onChange: (e) => setPath(e.target.value),
 						}),
+						h('div', { style: S.help }, '可以写文件夹（会整个扫）或具体文件；多份用分号隔开。'),
 
 						h('label', { style: S.label }, '4. 附加要求（可多选，也可自己写）'),
 						h('div', { style: S.row },
-							EXTRAS.map(function (name) {
-								const on = extras.indexOf(name) >= 0;
-								return h('button', {
-									type: 'button', key: name, style: S.chip(on),
-									onClick: function () { toggle(name); },
-								}, name);
-							})
+							EXTRAS.map((name) => h('button', {
+								type: 'button', key: name, style: S.chip(extras.includes(name)),
+								onClick: () => toggle(name),
+							}, name))
 						),
 						h('input', {
 							style: Object.assign({}, S.input, { marginTop: '6px' }), value: other,
 							placeholder: '其他要求（可留空），例：第 3 节不考、要中英术语对照',
-							onChange: function (e) { setOther(e.target.value); },
+							onChange: (e) => setOther(e.target.value),
 						}),
 
-						h('label', { style: S.label }, '5. 索引体积（PDF 里嵌不嵌课件图）'),
+						h('label', { style: S.label }, '5. 索引体积'),
 						h('div', { style: S.row },
-							MEDIA.map(function (m) {
-								const on = media === m[0];
-								return h('button', {
-									type: 'button', key: m[0], style: S.radio(on),
-									onClick: function () { setMedia(m[0]); },
-								},
-									h('div', { style: { fontWeight: 600 } }, m[1]),
-									h('div', { style: { fontSize: '11.5px', color: C.muted } }, m[2])
-								);
-							})
+							MEDIA.map((m) => h('button', {
+								type: 'button', key: m[0], style: S.radio(media === m[0]),
+								onClick: () => setMedia(m[0]),
+							},
+								h('div', { style: { fontWeight: 600 } }, m[1]),
+								h('div', { style: { fontSize: '11.5px', color: C.muted } }, m[2])
+							))
 						),
 
-						err ? h('div', { style: S.err }, err) : null,
-
-						fallback ? h('div', null,
-							h('textarea', {
-								style: Object.assign({}, S.area, { minHeight: '120px', marginTop: '8px' }),
-								readOnly: true, value: fallback,
-							}),
-							h('div', { style: S.row },
-								h('button', {
-									type: 'button', style: S.primary,
-									onClick: function () {
-										try {
-											navigator.clipboard.writeText(fallback);
-											setErr('已复制到剪贴板');
-										} catch (e) { setErr('复制失败，请手动全选'); }
-									},
-								}, '复制这段'),
-							)
-						) : null,
+						status ? h('div', { style: S.status(status.kind) }, status.text) : null,
 
 						h('div', { style: S.foot },
 							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '取消'),
@@ -369,10 +269,8 @@ window.__ModuleLoader__.load({
 
 			function mount(slotName, id, order) {
 				try {
-					ctx.slots.inject(slotName, function () {
-						return ctx.slots.register({ name: slotName, id: id, order: order }, BatchImportButton);
-					});
-				} catch (e) { /* 该 slot 不存在时忽略 */ }
+					ctx.slots.inject(slotName, () => ctx.slots.register({ name: slotName, id: id, order: order }, Button));
+				} catch (e) { /* slot 不存在时忽略 */ }
 			}
 
 			mount('conversation.composer.dock', 'exam-review-pack-import', 40);
@@ -380,6 +278,6 @@ window.__ModuleLoader__.load({
 			mount('conversation.session.header.actions', 'exam-review-pack-import-h', 40);
 		}
 
-		return { inject: inject, apply: apply };
+		return { inject, apply };
 	},
 });
