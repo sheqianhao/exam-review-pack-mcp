@@ -236,8 +236,34 @@ window.__ModuleLoader__.load({
 								return;
 							} catch (e) { /* 落到下面的兜底 */ }
 						}
+						// 新会话没有 session id 时的兜底：直接写进页面上真正的输入框并触发 input 事件
+						const wrote = (function () {
+							try {
+								const mine = cardRef.current;
+								const areas = Array.prototype.slice.call(document.querySelectorAll('textarea, [contenteditable="true"]'));
+								for (let i = 0; i < areas.length; i++) {
+									const el = areas[i];
+									if (mine && mine.contains(el)) continue;
+									if (el.offsetParent === null) continue;
+									if (el.tagName === 'TEXTAREA') {
+										const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+										setter.call(el, text);
+									} else {
+										el.focus();
+										document.execCommand && document.execCommand('selectAll', false, null);
+										el.textContent = text;
+									}
+									el.dispatchEvent(new Event('input', { bubbles: true }));
+									el.dispatchEvent(new Event('change', { bubbles: true }));
+									el.focus();
+									return true;
+								}
+							} catch (e) { /* 落回复制框 */ }
+							return false;
+						})();
+						if (wrote) { props.onClose(); return; }
 						setFallback(text);
-						setErr('没能自动写进输入框（新会话还没有 session id）。复制下面这段，粘到输入框即可：');
+						setErr('没能自动写进输入框，请复制下面这段粘贴发送：');
 					} catch (e) {
 						setErr(String(e && e.message ? e.message : e));
 					}
