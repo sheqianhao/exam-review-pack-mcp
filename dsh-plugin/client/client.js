@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
 	factory(require) {
 		const React = require('react');
 		const h = React.createElement;
-		const { useState } = React;
+		const { useState, useEffect, useRef } = React;
 
 		const inject = ['slots', 'sessions', 'conversation'];
 
@@ -116,6 +116,8 @@ window.__ModuleLoader__.load({
 				const [other, setOther] = useState('');
 				const [media, setMedia] = useState('core');
 				const [err, setErr] = useState('');
+				const [fallback, setFallback] = useState('');
+				const cardRef = useRef(null);
 
 				const toggle = function (name) {
 					setExtras(function (cur) {
@@ -164,6 +166,31 @@ window.__ModuleLoader__.load({
 						: '');
 				};
 
+				useEffect(function () {
+					const inside = function (target) {
+						return cardRef.current && cardRef.current.contains(target);
+					};
+					// 面板打开期间接管整页拖放（模态本来就独占），否则宿主 composer 会先吃掉事件
+					const onDocOver = function (e) {
+						e.preventDefault();
+						try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
+					};
+					const onDocDrop = function (e) {
+						e.preventDefault();
+						e.stopPropagation();
+						try { window.dispatchEvent(new Event('dragend')); } catch (err) {}
+						if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+							absorbFiles(e.dataTransfer.files);
+						}
+					};
+					document.addEventListener('dragover', onDocOver, true);
+					document.addEventListener('drop', onDocDrop, true);
+					return function () {
+						document.removeEventListener('dragover', onDocOver, true);
+						document.removeEventListener('drop', onDocDrop, true);
+					};
+				}, []);
+
 				const onDrop = function (ev) {
 					ev.preventDefault();
 					ev.stopPropagation();
@@ -183,12 +210,12 @@ window.__ModuleLoader__.load({
 						if (!target.trim()) { setErr('先写目标：哪门课 / 第几章（或“整门课”）'); return; }
 						const hr = Number(hours);
 						if (!isFinite(hr) || hr <= 0) { setErr('期望用时要填正数（小时），例如 5'); return; }
-						const dialog = ctx.get('conversation');
-						const sessionId = ctx.sessions.list.getSnapshot().current;
-						if (!dialog || !sessionId || typeof dialog.input?.for !== 'function') {
-							setErr('当前没有打开的会话，或会话服务不可用');
-							return;
-						}
+						let dialog = null;
+						let sessionId = null;
+						try {
+							dialog = ctx.get('conversation');
+							sessionId = ctx.sessions.list.getSnapshot().current;
+						} catch (e) { /* 新会话可能还没有 current */ }
 						const mediaLabel = media === 'core' ? 'core（默认，只嵌关键页）'
 							: media === 'embed' ? 'embed（全嵌，体积最大）'
 							: 'link（不嵌图，最小，整门课用）';
@@ -201,8 +228,16 @@ window.__ModuleLoader__.load({
 							'索引体积：--media ' + media + '（' + mediaLabel + '）；产物要 PDF，不要 HTML。',
 							'请按 exam-review-pack 流程执行：先 ingest 清点资料 → budget(' + hr + ') 定预算 → 抽点定级写 01–05 → build_pack(media="' + media + '") 过质量门。',
 						].filter(Boolean);
-						dialog.input.for(ctx.sessions.scope(sessionId)).setDraft(lines.join('\n\n'));
-						props.onClose();
+						const text = lines.join('\n\n');
+						if (dialog && sessionId && typeof dialog.input?.for === 'function') {
+							try {
+								dialog.input.for(ctx.sessions.scope(sessionId)).setDraft(text);
+								props.onClose();
+								return;
+							} catch (e) { /* 落到下面的兜底 */ }
+						}
+						setFallback(text);
+						setErr('没能自动写进输入框（新会话还没有 session id）。复制下面这段，粘到输入框即可：');
 					} catch (e) {
 						setErr(String(e && e.message ? e.message : e));
 					}
@@ -212,7 +247,7 @@ window.__ModuleLoader__.load({
 					style: S.backdrop,
 					onClick: function (ev) { if (ev.target === ev.currentTarget) props.onClose(); },
 				},
-					h('div', { style: S.card, onDrop: onDrop, onDragOver: onDragOver },
+					h('div', { style: S.card, ref: cardRef, onDrop: onDrop, onDragOver: onDragOver },
 						h('h3', { style: S.h }, '批量导入 · 生成整理任务'),
 						h('p', { style: S.sub }, '填完点「写入输入框」，不会自动发送；你可以再改措辞后自己发送。'),
 
@@ -279,6 +314,24 @@ window.__ModuleLoader__.load({
 						),
 
 						err ? h('div', { style: S.err }, err) : null,
+
+						fallback ? h('div', null,
+							h('textarea', {
+								style: Object.assign({}, S.area, { minHeight: '120px', marginTop: '8px' }),
+								readOnly: true, value: fallback,
+							}),
+							h('div', { style: S.row },
+								h('button', {
+									type: 'button', style: S.primary,
+									onClick: function () {
+										try {
+											navigator.clipboard.writeText(fallback);
+											setErr('已复制到剪贴板');
+										} catch (e) { setErr('复制失败，请手动全选'); }
+									},
+								}, '复制这段'),
+							)
+						) : null,
 
 						h('div', { style: S.foot },
 							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '取消'),

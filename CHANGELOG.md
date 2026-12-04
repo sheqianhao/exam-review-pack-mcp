@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3 — 2026-12-04
+
+- 修拖拽彻底不生效：**面板打开期间接管整页 dragover/drop**（document 捕获阶段），
+  否则宿主 composer 的拖放层会先把事件吃掉；放下后补发 `dragend` 解除宿主遮罩。
+- 修"当前没有打开的会话"死路：新会话还没有 session id 时，退回**可复制的任务文案**
+  （只读文本框 + 「复制这段」按钮），不再只报错。
+- 0.5.2 的宿主上传路由（/plugin/exam-review-pack/upload）保持不变，仍负责把文件落盘并回传绝对路径。
+
+
 ## 0.5.2 — 2026-12-04
 
 - bundle：文件导入改走宿主路由 `POST /plugin/exam-review-pack/upload`（Electron 32+ 不再暴露 File.path），
