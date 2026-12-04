@@ -118,6 +118,7 @@ window.__ModuleLoader__.load({
 				const [err, setErr] = useState('');
 				const [fallback, setFallback] = useState('');
 				const cardRef = useRef(null);
+				const [dragging, setDragging] = useState(false);
 
 				const toggle = function (name) {
 					setExtras(function (cur) {
@@ -167,27 +168,47 @@ window.__ModuleLoader__.load({
 				};
 
 				useEffect(function () {
-					const inside = function (target) {
-						return cardRef.current && cardRef.current.contains(target);
+					const seen = new WeakSet();
+					const hasFiles = function (e) {
+						const t = e.dataTransfer && e.dataTransfer.types;
+						return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0;
 					};
-					// 面板打开期间接管整页拖放（模态本来就独占），否则宿主 composer 会先吃掉事件
-					const onDocOver = function (e) {
-						e.preventDefault();
-						try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
-					};
-					const onDocDrop = function (e) {
+					const onEnterOrOver = function (e) {
+						if (!hasFiles(e)) return;
 						e.preventDefault();
 						e.stopPropagation();
-						try { window.dispatchEvent(new Event('dragend')); } catch (err) {}
-						if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-							absorbFiles(e.dataTransfer.files);
-						}
+						try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
+						setDragging(true);
 					};
-					document.addEventListener('dragover', onDocOver, true);
-					document.addEventListener('drop', onDocDrop, true);
+					const onDrop = function (e) {
+						if (seen.has(e)) return;
+						seen.add(e);
+						if (!hasFiles(e)) return;
+						e.preventDefault();
+						e.stopPropagation();
+						setDragging(false);
+						try { window.dispatchEvent(new Event('dragend')); } catch (err) {}
+						const files = e.dataTransfer && e.dataTransfer.files;
+						if (files && files.length) absorbFiles(files);
+					};
+					const onEnd = function () { setDragging(false); };
+					// window 捕获最先拿到，document 捕获兜住只在 document 上派发的场景
+					const targets = [window, document];
+					for (let i = 0; i < targets.length; i++) {
+						targets[i].addEventListener('dragenter', onEnterOrOver, true);
+						targets[i].addEventListener('dragover', onEnterOrOver, true);
+						targets[i].addEventListener('drop', onDrop, true);
+						targets[i].addEventListener('dragend', onEnd, true);
+						targets[i].addEventListener('dragleave', onEnd, true);
+					}
 					return function () {
-						document.removeEventListener('dragover', onDocOver, true);
-						document.removeEventListener('drop', onDocDrop, true);
+						for (let i = 0; i < targets.length; i++) {
+							targets[i].removeEventListener('dragenter', onEnterOrOver, true);
+							targets[i].removeEventListener('dragover', onEnterOrOver, true);
+							targets[i].removeEventListener('drop', onDrop, true);
+							targets[i].removeEventListener('dragend', onEnd, true);
+							targets[i].removeEventListener('dragleave', onEnd, true);
+						}
 					};
 				}, []);
 
@@ -275,7 +296,7 @@ window.__ModuleLoader__.load({
 								id: 'erp-file', type: 'file', multiple: true,
 								style: { display: 'none' }, onChange: pickFiles,
 							}),
-							h('span', { style: S.help }, '或把文件直接拖进输入框')
+							h('span', { style: S.help }, dragging ? '松手即可导入 ✓' : '或把文件直接拖进输入框')
 						),
 						h('textarea', {
 							style: S.area, value: files, onDrop: onDrop, onDragOver: onDragOver,
