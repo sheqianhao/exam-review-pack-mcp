@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.5 — 2026-12-04
+
+- 诊断版：`~/.dsh/exam-review-pack-apply.log` 记录
+  `ctx.webServer` 是否可见、`register` 三种签名哪个成功、请求是否进入 handler。
+- 背景：上传返回 **405 Allow: GET, HEAD**，说明请求落到 `/plugin` 下的 serve-static，
+  我方路由没注册上（不是上传逻辑错）。
+
+
 ## 0.5.4 — 2026-12-04
 
 - 拖拽监听改为 **window + document 双捕获注册**（window 最先拿到），并补 `dragenter`/`dragleave`；
