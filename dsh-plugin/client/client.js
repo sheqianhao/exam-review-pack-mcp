@@ -148,29 +148,40 @@ window.__ModuleLoader__.load({
 					return { ok: false, err: err };
 				};
 
+				const looksLikeComposer = (el) => {
+					const ph = (el.getAttribute && (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '') || '').toLowerCase();
+					if (ph) return /发消息|消息|输入|询问|message|ask|prompt/.test(ph);
+					const box = el.closest && el.closest('[data-slot="composer"], form, [role="textbox"]');
+					return !!box;
+				};
+
 				const tryDom = (text) => {
 					try {
 						const mine = cardRef.current;
 						const nodes = Array.prototype.slice.call(
 							document.querySelectorAll('textarea, [contenteditable="true"]'));
+						const cand = [];
 						for (let i = 0; i < nodes.length; i++) {
 							const el = nodes[i];
 							if (mine && mine.contains(el)) continue;
 							if (el.offsetParent === null) continue;
 							if (el.readOnly) continue;
-							if (el.tagName === 'TEXTAREA') {
-								const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-								setter.call(el, text);
-							} else {
-								el.focus();
-								el.textContent = text;
-							}
-							el.dispatchEvent(new Event('input', { bubbles: true }));
-							el.dispatchEvent(new Event('change', { bubbles: true }));
-							el.focus();
-							return { ok: true, how: '直接写入页面输入框' };
+							if (!looksLikeComposer(el)) continue;
+							cand.push(el);
 						}
-						return { ok: false, err: '页面上找不到可写的输入框' };
+						if (!cand.length) return { ok: false, err: '没有找到看起来像输入框的元素（placeholder 不含"发消息"）' };
+						const el = cand[0];
+						if (el.tagName === 'TEXTAREA') {
+							const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+							setter.call(el, text);
+						} else {
+							el.focus();
+							el.textContent = text;
+						}
+						el.dispatchEvent(new Event('input', { bubbles: true }));
+						el.dispatchEvent(new Event('change', { bubbles: true }));
+						el.focus();
+						return { ok: true, how: '直接写入页面输入框' };
 					} catch (e) {
 						return { ok: false, err: 'DOM 写入抛错: ' + (e && e.message ? e.message : e) };
 					}
@@ -192,16 +203,23 @@ window.__ModuleLoader__.load({
 					const text = compose();
 
 					const a = tryHostDraft(text);
-					if (a.ok) { setStatus({ kind: 'ok', text: '已写入输入框（' + a.how + '），可直接发送。' }); props.onClose(); return; }
+					const b = a.ok ? { ok: false, err: '' } : tryDom(text);
+					const detail = [a.err, b.err].filter(Boolean).join('；');
 
-					const b = tryDom(text);
-					if (b.ok) { setStatus({ kind: 'ok', text: '已写入输入框（' + b.how + '）。' }); props.onClose(); return; }
+					if (a.ok || b.ok) {
+						setStatus({
+							kind: 'ok',
+							text: '已写入（' + (a.ok ? a.how : b.how) + '）。\n'
+								+ '请看一眼输入框：有内容就直接发送；没看到就点下面的「复制」再 Ctrl+V。',
+						});
+						return;
+					}
 
 					const c = await copyText(text);
-					const detail = [a.err, b.err].filter(Boolean).join('；');
 					setStatus({
 						kind: c.ok ? 'ok' : 'bad',
-						text: (c.ok ? c.how + '。' : '写入失败，剪贴板也不可用。') + '\n原因：' + (detail || c.err || '未知'),
+						text: (c.ok ? '没能写进输入框，' + c.how + '。' : '写入失败，剪贴板也不可用。')
+							+ '\n原因：' + (detail || c.err || '未知'),
 					});
 				};
 
@@ -260,7 +278,15 @@ window.__ModuleLoader__.load({
 						status ? h('div', { style: S.status(status.kind) }, status.text) : null,
 
 						h('div', { style: S.foot },
-							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '取消'),
+							h('button', {
+								type: 'button', style: S.ghost,
+								onClick: async () => {
+									if (!target.trim()) { setStatus({ kind: 'bad', text: '先填目标' }); return; }
+									const r = await copyText(compose());
+									setStatus({ kind: r.ok ? 'ok' : 'bad', text: r.ok ? r.how : r.err });
+								},
+							}, '复制'),
+							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '关闭'),
 							h('button', { type: 'button', style: S.primary, onClick: submit }, '写入输入框')
 						)
 					)
