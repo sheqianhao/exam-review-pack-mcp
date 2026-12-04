@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2 — 2026-12-04
+
+- **修插件行异常**：`index.js` 的 `apply` 里访问 `ctx.webServer` 却未声明 `inject`，
+  触发 `cannot get property "webServer" without inject`，整行标红，连带 `dsh-mcp-client` 行不激活。
+  现在 apply 不碰任何 ctx（上传已改由 `server.py` 的 127.0.0.1:8765 端口承担），保证稳定激活。
+- 上传链路不变：MCP server 起来即开 8765，面板探测端口后 POST。
+
+
 ## 0.6.1 — 2026-12-04
 
 - 新会话也能自动写入：`setDraft` 不可用时，直接找到页面上真正的输入框（textarea / contenteditable，
