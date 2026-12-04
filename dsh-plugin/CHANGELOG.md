@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 — 2026-12-04
+
+- 新会话也能用：除 `conversation.composer.dock` 外，再挂 `conversation.hero.options`
+  （`composer.dock` 只在已打开的会话里渲染，空白首页没有它）。
+- **资料支持拖拽**：表单卡片与路径框接管 `onDrop`/`onDragOver`，从资源管理器拖文件进来即自动填入路径
+  （Electron 的 File 带真实 path）；拖不进来时会明确提示，而不是静默失败。
+- 「选择文件…」与拖拽共用同一套取路径逻辑。
+
+
 ## 0.5.0 — 2026-12-02
 
 - **新增客户端 UI**：输入框工具条多一个「📥 批量导入」按钮（slot `conversation.composer.bar`），

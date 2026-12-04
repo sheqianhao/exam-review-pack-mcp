@@ -1,42 +1,42 @@
 {
-  "name": "dsh-plugin-exam-review-pack",
-  "version": "0.5.0",
-  "description": "期末复习精编整理包：MCP 服务器 + 输入框「批量导入」面板",
-  "type": "module",
-  "exports": {
-    ".": "./index.js",
-    "./client": "./client/client.js",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "CHANGELOG.md",
-    "LICENSE",
-    "VERSION",
-    "client/",
-    "cordis.patch.yml",
-    "index.js",
-    "server.py",
-    "skills/"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "inject": [
-        "slots",
-        "sessions",
-        "conversation"
-      ],
-      "platform": "web"
-    }
-  },
-  "keywords": [
-    "deepseek-harness",
-    "dsh-plugin",
-    "mcp",
-    "review"
-  ],
-  "license": "MIT",
-  "main": "./index.js"
+    "name":  "dsh-plugin-exam-review-pack",
+    "version":  "0.5.1",
+    "description":  "期末复习精编整理包：MCP 服务器 + 输入框「批量导入」面板",
+    "type":  "module",
+    "exports":  {
+                    ".":  "./index.js",
+                    "./client":  "./client/client.js",
+                    "./package.json":  "./package.json"
+                },
+    "files":  [
+                  "CHANGELOG.md",
+                  "LICENSE",
+                  "VERSION",
+                  "client/",
+                  "cordis.patch.yml",
+                  "index.js",
+                  "server.py",
+                  "skills/"
+              ],
+    "dsh":  {
+                "bundle":  {
+                               "patch":  "./cordis.patch.yml"
+                           },
+                "client":  {
+                               "inject":  [
+                                              "slots",
+                                              "sessions",
+                                              "conversation"
+                                          ],
+                               "platform":  "web"
+                           }
+            },
+    "keywords":  [
+                     "deepseek-harness",
+                     "dsh-plugin",
+                     "mcp",
+                     "review"
+                 ],
+    "license":  "MIT",
+    "main":  "./index.js"
 }

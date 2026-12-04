@@ -127,17 +127,38 @@ window.__ModuleLoader__.load({
 
 				const pickFiles = function (ev) {
 					const list = ev.target.files || [];
-					const paths = [];
-					for (let i = 0; i < list.length; i++) {
-						const f = list[i];
-						if (f.path) paths.push(f.path); // Electron 渲染进程的 File 带 path
-					}
 					ev.target.value = '';
-					if (paths.length) {
-						setFiles(function (cur) { return (cur ? cur.replace(/\s*$/, '\n') : '') + paths.join('\n'); });
-					} else {
-						setErr('浏览器不提供本地路径。请把文件直接拖进输入框，或在下面手写路径。');
+					absorbFiles(list);
+				};
+
+				const absorbFiles = function (fileList) {
+					const paths = [];
+					for (let i = 0; i < fileList.length; i++) {
+						const f = fileList[i];
+						if (f.path) paths.push(f.path); // Electron 的 File 带真实路径
 					}
+					if (!paths.length) {
+						setErr('浏览器不提供本地路径。请在输入框里手写路径，或把文件拖到下面的输入框（本插件已接管拖拽）。');
+						return;
+					}
+					setErr('');
+					setFiles(function (cur) {
+						return (cur ? cur.replace(/\s*$/, '\n') : '') + paths.join('\n');
+					});
+				};
+
+				const onDrop = function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+						absorbFiles(ev.dataTransfer.files);
+					}
+				};
+
+				const onDragOver = function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
 				};
 
 				const submit = function () {
@@ -174,7 +195,7 @@ window.__ModuleLoader__.load({
 					style: S.backdrop,
 					onClick: function (ev) { if (ev.target === ev.currentTarget) props.onClose(); },
 				},
-					h('div', { style: S.card },
+					h('div', { style: S.card, onDrop: onDrop, onDragOver: onDragOver },
 						h('h3', { style: S.h }, '批量导入 · 生成整理任务'),
 						h('p', { style: S.sub }, '填完点「写入输入框」，不会自动发送；你可以再改措辞后自己发送。'),
 
@@ -205,7 +226,7 @@ window.__ModuleLoader__.load({
 							h('span', { style: S.help }, '或把文件直接拖进输入框')
 						),
 						h('textarea', {
-							style: S.area, value: files,
+							style: S.area, value: files, onDrop: onDrop, onDragOver: onDragOver,
 							placeholder: '一行一个路径；留空则让 AI 用 ingest 自己找。\nE:\\资料备份\\专业课\\金属相变\\《相变导论》第4章 马氏体转变.pptx',
 							onChange: function (e) { setFiles(e.target.value); },
 						}),
@@ -259,6 +280,7 @@ window.__ModuleLoader__.load({
 			}
 
 			mount('conversation.composer.dock', 'exam-review-pack-import', 40);
+			mount('conversation.hero.options', 'exam-review-pack-import-hero', 40);
 			mount('conversation.session.header.actions', 'exam-review-pack-import-h', 40);
 		}
 

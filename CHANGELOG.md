@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — 2026-12-04
+
+- bundle：新会话也能看到入口（新增 `conversation.hero.options` 挂载；`composer.dock` 只在已开会话渲染）。
+- bundle：资料框支持**拖拽文件**（卡片与 textarea 接管 onDrop/onDragOver，Electron 下自动取真实路径）。
+- 拖拽/选择文件与「选择文件…」共用同一套取路径逻辑，失败会明确提示而非静默。
+
+
 ## 0.5.0 — 2026-12-02
 
 - 新增 **DSH bundle 形态**（`dsh-plugin/`）：出现在插件列表，并在输入框下方加一栏「📥 批量导入」面板。
