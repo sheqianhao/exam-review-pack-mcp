@@ -149,10 +149,12 @@ window.__ModuleLoader__.load({
 				};
 
 				const looksLikeComposer = (el) => {
+					const role = el.getAttribute && (el.getAttribute('role') || '');
+					if (role === 'textbox') return true;
+					if (el.isContentEditable) return true;
 					const ph = (el.getAttribute && (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '') || '').toLowerCase();
 					if (ph) return /发消息|消息|输入|询问|message|ask|prompt/.test(ph);
-					const box = el.closest && el.closest('[data-slot="composer"], form, [role="textbox"]');
-					return !!box;
+					return false;
 				};
 
 				const tryDom = (text) => {
@@ -167,6 +169,7 @@ window.__ModuleLoader__.load({
 							if (el.offsetParent === null) continue;
 							if (el.readOnly) continue;
 							if (!looksLikeComposer(el)) continue;
+							if (el.clientHeight < 28) continue;
 							cand.push(el);
 						}
 						if (!cand.length) return { ok: false, err: '没有找到看起来像输入框的元素（placeholder 不含"发消息"）' };
@@ -280,16 +283,21 @@ window.__ModuleLoader__.load({
 						h('div', { style: S.foot },
 							h('button', {
 								type: 'button', style: S.ghost,
+								onClick: submit,
+							}, '试写入输入框'),
+							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '关闭'),
+							h('button', {
+								type: 'button', style: S.primary,
 								onClick: async () => {
 									if (!target.trim()) { setStatus({ kind: 'bad', text: '先填目标' }); return; }
+									const hr = Number(hours);
+									if (!isFinite(hr) || hr <= 0) { setStatus({ kind: 'bad', text: '用时填正数（小时）' }); return; }
 									const r = await copyText(compose());
-									setStatus({ kind: r.ok ? 'ok' : 'bad', text: r.ok ? r.how : r.err });
+									if (r.ok) props.onClose();
+									else setStatus({ kind: 'bad', text: r.err });
 								},
-							}, '复制'),
-							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '关闭'),
-							h('button', { type: 'button', style: S.primary, onClick: submit }, '写入输入框')
-						)
-					)
+							}, '复制并关闭')
+						)					)
 				);
 			}
 
