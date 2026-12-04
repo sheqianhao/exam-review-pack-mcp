@@ -131,20 +131,37 @@ window.__ModuleLoader__.load({
 					absorbFiles(list);
 				};
 
-				const absorbFiles = function (fileList) {
-					const paths = [];
-					for (let i = 0; i < fileList.length; i++) {
-						const f = fileList[i];
-						if (f.path) paths.push(f.path); // Electron 的 File 带真实路径
+				const absorbFiles = async function (fileList) {
+					const list = Array.from(fileList || []);
+					if (!list.length) return;
+					setErr('正在上传 ' + list.length + ' 个文件…');
+					const got = [];
+					const failed = [];
+					for (const f of list) {
+						try {
+							const res = await fetch('/plugin/exam-review-pack/upload?name=' + encodeURIComponent(f.name), {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/octet-stream' },
+								body: f,
+							});
+							let payload = null;
+							try { payload = await res.json(); } catch (e) {}
+							if (!res.ok || !payload || !payload.ok) {
+								throw new Error((payload && payload.error) || ('HTTP ' + res.status));
+							}
+							got.push(payload.path);
+						} catch (e) {
+							failed.push(f.name + ': ' + (e && e.message ? e.message : e));
+						}
 					}
-					if (!paths.length) {
-						setErr('浏览器不提供本地路径。请在输入框里手写路径，或把文件拖到下面的输入框（本插件已接管拖拽）。');
-						return;
+					if (got.length) {
+						setFiles(function (cur) {
+							return (cur ? cur.replace(/\s*$/, '\n') : '') + got.join('\n');
+						});
 					}
-					setErr('');
-					setFiles(function (cur) {
-						return (cur ? cur.replace(/\s*$/, '\n') : '') + paths.join('\n');
-					});
+					setErr(failed.length
+						? ('部分上传失败 → ' + failed.join('；') + (got.length ? '（成功的已填入）' : ''))
+						: '');
 				};
 
 				const onDrop = function (ev) {

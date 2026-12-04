@@ -1,6 +1,6 @@
 {
     "name":  "dsh-plugin-exam-review-pack",
-    "version":  "0.5.1",
+    "version":  "0.5.2",
     "description":  "期末复习精编整理包：MCP 服务器 + 输入框「批量导入」面板",
     "type":  "module",
     "exports":  {

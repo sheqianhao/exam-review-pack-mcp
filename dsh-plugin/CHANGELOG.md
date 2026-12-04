@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2 — 2026-12-04
+
+- **修文件导入**：Electron 32+ 的渲染进程不再暴露 `File.path`，浏览器也拿不到本地路径。
+  新增宿主路由 `POST /plugin/exam-review-pack/upload?name=...`：客户端把字节传上去，宿主落到
+  `~/.dsh/cache/exam-review-pack/uploads/` 并返回**绝对路径**，再填进"资料"框。
+- 拖拽与「选择文件…」都走这条通道；部分失败会列出失败文件并保留成功的。
+- 路由已单测：POST 22 字节 → 200 `{ok:true,path}`，文件内容一致；上限 300 MB。
+
+
 ## 0.5.1 — 2026-12-04
 
 - 新会话也能用：除 `conversation.composer.dock` 外，再挂 `conversation.hero.options`

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 — 2026-12-04
+
+- bundle：文件导入改走宿主路由 `POST /plugin/exam-review-pack/upload`（Electron 32+ 不再暴露 File.path），
+  宿主落盘到 `~/.dsh/cache/exam-review-pack/uploads/` 并回传绝对路径。
+- 拖拽与「选择文件…」共用该通道；部分失败会列出失败项、保留成功项。
+- 顺带：新会话 hero 也挂了入口（0.5.1）。
+
+
 ## 0.5.1 — 2026-12-04
 
 - bundle：新会话也能看到入口（新增 `conversation.hero.options` 挂载；`composer.dock` 只在已开会话渲染）。
