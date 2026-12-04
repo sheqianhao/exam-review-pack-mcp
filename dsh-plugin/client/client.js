@@ -134,12 +134,61 @@ window.__ModuleLoader__.load({
 					absorbFiles(list);
 				};
 
-				const absorbFiles = function (fileList) {
+				let uploadBase = null;
+				const findUploadBase = async function () {
+					if (uploadBase) return uploadBase;
+					for (let port = 8765; port <= 8774; port++) {
+						try {
+							const ctl = new AbortController();
+							const timer = setTimeout(function () { ctl.abort(); }, 900);
+							const res = await fetch('http://127.0.0.1:' + port + '/ping', { signal: ctl.signal });
+							clearTimeout(timer);
+							if (res.ok) {
+								const j = await res.json();
+								if (j && j.ok) { uploadBase = 'http://127.0.0.1:' + port; return uploadBase; }
+							}
+						} catch (e) { /* 该端口不可用，试下一个 */ }
+					}
+					return null;
+				};
+
+				const absorbFiles = async function (fileList) {
 					const list = Array.from(fileList || []);
 					if (!list.length) return;
-					const names = list.map(function (f) { return f.name; }).join('、');
-					setErr('已识别 ' + list.length + ' 个文件（' + names + '），但浏览器不给本地路径。'
-						+ '请把它们直接拖进输入框——附件会随消息一起发给 AI，我这边不用路径也能读。');
+					setErr('正在上传 ' + list.length + ' 个文件…');
+					const base = await findUploadBase();
+					if (!base) {
+						setErr('本地上传端口（8765-8774）没起来：请确认 MCP 服务器 exam-review-pack 正在运行；'
+							+ '也可以手写路径，或把文件拖进输入框作为附件。');
+						return;
+					}
+					const got = [];
+					const failed = [];
+					for (const f of list) {
+						try {
+							const res = await fetch(base + '/upload?name=' + encodeURIComponent(f.name), {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/octet-stream' },
+								body: f,
+							});
+							let payload = null;
+							try { payload = await res.json(); } catch (e) {}
+							if (!res.ok || !payload || !payload.ok) {
+								throw new Error((payload && payload.error) || ('HTTP ' + res.status));
+							}
+							got.push(payload.path);
+						} catch (e) {
+							failed.push(f.name + ': ' + (e && e.message ? e.message : e));
+						}
+					}
+					if (got.length) {
+						setFiles(function (cur) {
+							return (cur ? cur.replace(/\s*$/, '\n') : '') + got.join('\n');
+						});
+					}
+					setErr(failed.length
+						? ('部分上传失败 → ' + failed.join('；') + (got.length ? '（成功的已填入）' : ''))
+						: '');
 				};
 
 				const onDrop = function (ev) {
@@ -226,7 +275,7 @@ window.__ModuleLoader__.load({
 								id: 'erp-file', type: 'file', multiple: true,
 								style: { display: 'none' }, onChange: pickFiles,
 							}),
-							h('span', { style: S.help }, dragging ? '把文件拖进输入框即可 ✓' : '')
+							h('span', { style: S.help }, dragging ? '松手即可上传 ✓' : '')
 						),
 						h('textarea', {
 							style: S.area, value: files, onDrop: onDrop, onDragOver: onDragOver,

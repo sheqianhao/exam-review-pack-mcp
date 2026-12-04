@@ -12,8 +12,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 BUNDLE = Path(__file__).resolve().parent
@@ -446,6 +448,110 @@ def send(obj) -> None:
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- 本地上传端口
+# 面板（浏览器）需要"把文件交到磁盘并拿回绝对路径"。DSH 的插件宿主路由在这个构建里
+# 不生效，所以由 MCP server 自己开一个只绑 127.0.0.1 的小 HTTP 服务，供面板 POST。
+UPLOAD_PORTS = range(8765, 8775)
+UPLOAD_DIR = Path.home() / ".dsh" / "cache" / "exam-review-pack" / "uploads"
+_UPLOAD_SERVER = None
+
+
+def _safe_name(raw: str) -> str:
+    import re
+    name = os.path.basename(str(raw or "file"))
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
+    return (name[:120] or "file")
+
+
+def start_upload_server(ports=UPLOAD_PORTS):
+    """尽力启动；没抢到端口就安静跳过（不影响 MCP 功能）。返回实际端口或 None。"""
+    global _UPLOAD_SERVER
+    if _UPLOAD_SERVER is not None:
+        return _UPLOAD_SERVER[1]
+    try:
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    except Exception:
+        return None
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "exam-review-pack-upload/1.0"
+
+        def _cors(self):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+
+        def _json(self, code: int, payload: dict):
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self._cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self):  # noqa: N802
+            self.send_response(204)
+            self._cors()
+            self.end_headers()
+
+        def do_GET(self):  # noqa: N802
+            if self.path.split("?")[0] in ("/ping", "/"):
+                self._json(200, {"ok": True, "service": "exam-review-pack-upload"})
+            else:
+                self._json(404, {"ok": False, "error": "not found"})
+
+        def do_POST(self):  # noqa: N802
+            from urllib.parse import parse_qs, urlparse
+            try:
+                url = urlparse(self.path)
+                if url.path != "/upload":
+                    self._json(404, {"ok": False, "error": "not found"})
+                    return
+                qs = parse_qs(url.query)
+                name = _safe_name((qs.get("name") or ["file"])[0])
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0:
+                    self._json(400, {"ok": False, "error": "空文件"})
+                    return
+                if length > 300 * 1024 * 1024:
+                    self._json(413, {"ok": False, "error": "超过 300 MB"})
+                    return
+                data = self.rfile.read(length)
+                UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+                stamp = __import__("datetime").datetime.now().strftime("%Y%m%d-%H%M%S")
+                target = UPLOAD_DIR / f"{stamp}-{name}"
+                target.write_bytes(data)
+                log(f"[upload] {target} ({len(data)} B)")
+                self._json(200, {"ok": True, "path": str(target), "bytes": len(data)})
+            except Exception as e:  # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+
+        def log_message(self, *args):  # 静音，避免写入 stderr 干扰
+            return
+
+    for port in ports:
+        try:
+            httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OSError:
+            continue
+        t = threading.Thread(target=httpd.serve_forever, name="erp-upload", daemon=True)
+        t.start()
+        _UPLOAD_SERVER = (httpd, port)
+        log(f"[upload] HTTP 上传端口已就绪：http://127.0.0.1:{port}（POST /upload?name=）")
+        return port
+    log("[upload] 8765-8774 都被占用，面板上传不可用（不影响 MCP 工具）")
+    return None
+
+
+try:
+    start_upload_server()
+except Exception as _e:  # noqa: BLE001
+    log(f"[upload] 启动失败：{_e}")
 
 
 if __name__ == "__main__":
