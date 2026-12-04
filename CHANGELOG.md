@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.3 — 2026-12-04
+
+- **MCP 行从 bundle 移到 profile 层**：同一 bundle 里插两行时，第二行
+  `@deepseek-ai/dsh-mcp-client` 在插件列表里显示"已关闭"、不激活；
+  而 profile 层手写的 playwright / blender 同构行正常。现在：
+  - bundle 只保留 `exam-review-pack`（加载客户端面板）；
+  - `mcp-exam-review-pack` 写进 `~/.dsh/profiles/<profile>/cordis.patch.yml`，
+    与 playwright 完全同构。
+- `install.py` 后续同步这一分层做法。
+
+
 ## 0.6.2 — 2026-12-04
 
 - **修插件行异常**：`index.js` 的 `apply` 里访问 `ctx.webServer` 却未声明 `inject`，

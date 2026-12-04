@@ -1,16 +1,6 @@
-# 以插件身份注册 exam-review-pack 的 MCP 服务器。
-# 新增行必须放在 insert 列表里；裸 - id: 只会覆盖已有行（会被静默忽略）。
-# 这是可移植模板；推荐直接跑 `python install.py`，它会把 command/args 改写成目标机的绝对路径。
+# 本 bundle 只负责让客户端 UI 被加载（面板）。
+# MCP 服务器那一行放在 profile 的 cordis.patch.yml 里——bundle 内插第二行不会被激活，
+# 与 profile 里手写的 playwright / blender 行同构才可靠。
 - insert:
     - id: exam-review-pack
       name: 'dsh-plugin-exam-review-pack'
-    - id: mcp-exam-review-pack
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        transport: stdio
-        serverName: exam-review-pack
-        command: !!js (process.env.DSH_HOME || '') + '/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe'
-        args:
-          - !!js (process.env.DSH_PROFILE_DIR || '') + '/node_modules/dsh-plugin-exam-review-pack/server.py'
-        toolCallTimeoutMs: 120000
-        failOnStartupError: false
