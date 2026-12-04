@@ -2,23 +2,22 @@
  * dsh-plugin-exam-review-pack · 客户端半
  *
  * 输入框附近一个「📥 批量导入」：填目标 / 用时 / 资料路径 / 附加要求 / 体积，
- * 生成一段任务指令并**尽量写进输入框**（不自动发送）。
+ * 生成一段任务指令并**复制到剪贴板**，你 Ctrl+V 粘贴发送。
  *
- * 写入是三级兜底，且会把真实结果写回面板：
- *   1) 宿主会话服务 conversation.input.for(scope).setDraft()
- *   2) 页面上的 textarea / contenteditable 直接设值并派发 input
- *   3) 复制到剪贴板，提示 Ctrl+V
+ * 为什么只做复制：这个构建里 composer 既不是 textarea 也没有可用的会话草稿服务
+ * （空白新会话没有 session id，页面上的富文本编辑器也不接受程序化写入），
+ * 写入通道全部不可靠，故只保留一定能成功的复制。
  *
- * 不使用 jsx()/jsxs()：React 19 的 jsx 第三参是 key，不是 children。
+ * 不要用 jsx()/jsxs()：React 19 的 jsx 第三参是 key，不是 children。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-plugin-exam-review-pack",
 	factory(require) {
 		const React = require('react');
 		const h = React.createElement;
-		const { useState, useRef, useLayoutEffect } = React;
+		const { useState } = React;
 
-		const inject = ['slots', 'sessions', 'conversation'];
+		const inject = ['slots'];
 
 		const C = {
 			text: 'CanvasText', bg: 'Canvas', field: 'Field', fieldText: 'FieldText',
@@ -81,6 +80,11 @@ window.__ModuleLoader__.load({
 				background: kind === 'bad' ? 'rgba(192,57,43,.10)' : 'rgba(26,127,55,.10)',
 				border: '1px solid ' + (kind === 'bad' ? 'rgba(192,57,43,.35)' : 'rgba(26,127,55,.35)'),
 			}),
+			pre: {
+				marginTop: '10px', padding: '10px 12px', borderRadius: '8px', maxHeight: '180px',
+				overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: '12px',
+				background: C.field, color: C.fieldText, border: '1px solid ' + C.border,
+			},
 		};
 
 		const EXTRAS = ['只看计算', '名词解释为主', '开卷 / 可带公式表', '只考客观题', '不赶时间（详细版）', '整门课'];
@@ -96,7 +100,7 @@ window.__ModuleLoader__.load({
 				return h(React.Fragment, null,
 					h('button', {
 						type: 'button', style: S.btn,
-						title: '填写目标 / 用时 / 路径 / 附加要求 / 体积，生成任务指令',
+						title: '填写目标 / 用时 / 路径 / 附加要求 / 体积，生成并复制任务指令',
 						onClick: function () { setOpen(true); },
 					}, '📥', h('span', null, '批量导入')),
 					open ? h(Form, { onClose: function () { setOpen(false); } }) : null
@@ -110,8 +114,8 @@ window.__ModuleLoader__.load({
 				const [extras, setExtras] = useState([]);
 				const [other, setOther] = useState('');
 				const [media, setMedia] = useState('core');
-				const [status, setStatus] = useState(null); // {kind, text}
-				const cardRef = useRef(null);
+				const [status, setStatus] = useState(null);
+				const [preview, setPreview] = useState('');
 
 				const toggle = (name) => setExtras((cur) => cur.includes(name) ? cur.filter((x) => x !== name) : cur.concat([name]));
 
@@ -120,119 +124,40 @@ window.__ModuleLoader__.load({
 					const mediaLabel = media === 'core' ? 'core（默认，只嵌关键页）'
 						: media === 'embed' ? 'embed（全嵌，体积最大）' : 'link（不嵌图，最小，整门课用）';
 					const all = extras.concat(other.trim() ? [other.trim()] : []);
-					const lines = [
+					return [
 						'整理 ' + target.trim() + '，预计复习 ' + hr + ' 小时。',
 						path.trim() ? '资料路径：' + path.trim() : '资料：请先用 ingest 清点工作区/附件，再开始。',
 						all.length ? '附加要求：' + all.join('、') : '',
 						'索引体积：--media ' + media + '（' + mediaLabel + '）；产物要 PDF，不要 HTML。',
 						'请按 exam-review-pack 流程执行：ingest 清点 → budget(' + hr + ') → 抽点定级写 01–05 → build_pack(media="' + media + '") 过质量门。',
-					].filter(Boolean);
-					return lines.join('\n\n');
+					].filter(Boolean).join('\n\n');
 				};
 
-				const tryHostDraft = (text) => {
-					let err = '';
-					try {
-						const conversation = ctx.get('conversation');
-						const sessionId = ctx.sessions.list.getSnapshot().current;
-						if (!conversation) err = 'conversation 服务不可用';
-						else if (!sessionId) err = '当前没有会话 id（新会话未建立）';
-						else if (typeof conversation.input?.for !== 'function') err = 'conversation.input.for 不可用';
-						else {
-							conversation.input.for(ctx.sessions.scope(sessionId)).setDraft(text);
-							return { ok: true, how: '会话草稿' };
-						}
-					} catch (e) {
-						err = 'setDraft 抛错: ' + (e && e.message ? e.message : e);
-					}
-					return { ok: false, err: err };
-				};
-
-				const looksLikeComposer = (el) => {
-					const role = el.getAttribute && (el.getAttribute('role') || '');
-					if (role === 'textbox') return true;
-					if (el.isContentEditable) return true;
-					const ph = (el.getAttribute && (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '') || '').toLowerCase();
-					if (ph) return /发消息|消息|输入|询问|message|ask|prompt/.test(ph);
-					return false;
-				};
-
-				const tryDom = (text) => {
-					try {
-						const mine = cardRef.current;
-						const nodes = Array.prototype.slice.call(
-							document.querySelectorAll('textarea, [contenteditable="true"]'));
-						const cand = [];
-						for (let i = 0; i < nodes.length; i++) {
-							const el = nodes[i];
-							if (mine && mine.contains(el)) continue;
-							if (el.offsetParent === null) continue;
-							if (el.readOnly) continue;
-							if (!looksLikeComposer(el)) continue;
-							if (el.clientHeight < 28) continue;
-							cand.push(el);
-						}
-						if (!cand.length) return { ok: false, err: '没有找到看起来像输入框的元素（placeholder 不含"发消息"）' };
-						const el = cand[0];
-						if (el.tagName === 'TEXTAREA') {
-							const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-							setter.call(el, text);
-						} else {
-							el.focus();
-							el.textContent = text;
-						}
-						el.dispatchEvent(new Event('input', { bubbles: true }));
-						el.dispatchEvent(new Event('change', { bubbles: true }));
-						el.focus();
-						return { ok: true, how: '直接写入页面输入框' };
-					} catch (e) {
-						return { ok: false, err: 'DOM 写入抛错: ' + (e && e.message ? e.message : e) };
-					}
-				};
-
-				const copyText = async (text) => {
+				const copyAndClose = async () => {
+					if (!target.trim()) { setStatus({ kind: 'bad', text: '先填目标：哪门课 / 第几章（或“整门课”）' }); return; }
+					const hr = Number(hours);
+					if (!isFinite(hr) || hr <= 0) { setStatus({ kind: 'bad', text: '用时填正数（小时），例如 5' }); return; }
+					const text = compose();
 					try {
 						await navigator.clipboard.writeText(text);
-						return { ok: true, how: '已复制到剪贴板（在输入框按 Ctrl+V）' };
+						props.onClose();
 					} catch (e) {
-						return { ok: false, err: '剪贴板不可用: ' + (e && e.message ? e.message : e) };
-					}
-				};
-
-				const submit = async () => {
-					if (!target.trim()) { setStatus({ kind: 'bad', text: '先写目标：哪门课 / 第几章（或“整门课”）' }); return; }
-					const hr = Number(hours);
-					if (!isFinite(hr) || hr <= 0) { setStatus({ kind: 'bad', text: '期望用时要填正数（小时），例如 5' }); return; }
-					const text = compose();
-
-					const a = tryHostDraft(text);
-					const b = a.ok ? { ok: false, err: '' } : tryDom(text);
-					const detail = [a.err, b.err].filter(Boolean).join('；');
-
-					if (a.ok || b.ok) {
+						setPreview(text);
 						setStatus({
-							kind: 'ok',
-							text: '已写入（' + (a.ok ? a.how : b.how) + '）。\n'
-								+ '请看一眼输入框：有内容就直接发送；没看到就点下面的「复制」再 Ctrl+V。',
+							kind: 'bad',
+							text: '剪贴板不可用（' + (e && e.message ? e.message : e) + '）。'
+								+ '下面是要复制的文本，手动全选复制：',
 						});
-						return;
 					}
-
-					const c = await copyText(text);
-					setStatus({
-						kind: c.ok ? 'ok' : 'bad',
-						text: (c.ok ? '没能写进输入框，' + c.how + '。' : '写入失败，剪贴板也不可用。')
-							+ '\n原因：' + (detail || c.err || '未知'),
-					});
 				};
 
 				return h('div', {
 					style: S.backdrop,
 					onClick: (ev) => { if (ev.target === ev.currentTarget) props.onClose(); },
 				},
-					h('div', { style: S.card, ref: cardRef },
+					h('div', { style: S.card },
 						h('h3', { style: S.h }, '批量导入 · 生成整理任务'),
-						h('p', { style: S.sub }, '填完点「写入输入框」；不自动发送，你确认后自己点发送。'),
+						h('p', { style: S.sub }, '点「复制并关闭」，然后在输入框 Ctrl+V 粘贴发送。'),
 
 						h('label', { style: S.label }, '1. 目标（课程 / 章节）'),
 						h('input', {
@@ -248,8 +173,7 @@ window.__ModuleLoader__.load({
 
 						h('label', { style: S.label }, '3. 资料路径（文件夹或文件，留空则让 AI 自己找）'),
 						h('input', {
-							style: S.input, value: path,
-							placeholder: '例：E:\\资料备份\\专业课\\金属相变',
+							style: S.input, value: path, placeholder: '例：E:\\资料备份\\专业课\\金属相变',
 							onChange: (e) => setPath(e.target.value),
 						}),
 						h('div', { style: S.help }, '可以写文件夹（会整个扫）或具体文件；多份用分号隔开。'),
@@ -279,25 +203,13 @@ window.__ModuleLoader__.load({
 						),
 
 						status ? h('div', { style: S.status(status.kind) }, status.text) : null,
+						preview ? h('div', { style: S.pre }, preview) : null,
 
 						h('div', { style: S.foot },
-							h('button', {
-								type: 'button', style: S.ghost,
-								onClick: submit,
-							}, '试写入输入框'),
-							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '关闭'),
-							h('button', {
-								type: 'button', style: S.primary,
-								onClick: async () => {
-									if (!target.trim()) { setStatus({ kind: 'bad', text: '先填目标' }); return; }
-									const hr = Number(hours);
-									if (!isFinite(hr) || hr <= 0) { setStatus({ kind: 'bad', text: '用时填正数（小时）' }); return; }
-									const r = await copyText(compose());
-									if (r.ok) props.onClose();
-									else setStatus({ kind: 'bad', text: r.err });
-								},
-							}, '复制并关闭')
-						)					)
+							h('button', { type: 'button', style: S.ghost, onClick: props.onClose }, '取消'),
+							h('button', { type: 'button', style: S.primary, onClick: copyAndClose }, '复制并关闭')
+						)
+					)
 				);
 			}
 
